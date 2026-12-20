@@ -2879,7 +2879,12 @@ function f3start(kind, ev, call, sp, idx = 0) {
     LV.fx = { kind: 'hit', to, h: f3hitH(ev), t0: performance.now(), dur: 750 / sp, chase: ev.res === 'HR' ? null : best };
   }
 }
-const f3fxBall = (fx, t) => fx.path ? ballAt(fx.path, t * fx.tEnd) : null; // 물리 경로 위의 공 위치 [x,y,z]
+// 물리 경로 위의 공 위치 [x,y,z]. 야수가 잡거나 주운 뒤(catchT)에는 공이 계속 날아가지 않고 야수 손(그 자리, 글러브 높이)에 머문다. 홈런은 끝까지 날아감.
+const f3fxBall = (fx, t) => {
+  if (!fx.path) return null; const s = t * fx.tEnd;
+  if (!fx.hr && fx.catchT && s > fx.catchT) { const p = ballAt(fx.path, fx.catchT); return [p[0], Math.max(p[1], 2.5), p[2]]; }
+  return ballAt(fx.path, s);
+};
 const f3chase = (fx, t) => Math.min(1, t * fx.tEnd / (fx.catchT || fx.tEnd)); // 야수가 목표 지점에 가 있는 정도(0~1)
 let F3_LAST = 0;
 requestAnimationFrame(function f3loop(ts) { try { if (!document.hidden && typeof tab !== 'undefined' && tab === 'live' && LV) {
