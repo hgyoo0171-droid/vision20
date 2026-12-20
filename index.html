@@ -288,6 +288,13 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 @keyframes afxPt{0%{transform:translate(0,0);opacity:1}100%{transform:translate(var(--dx),calc(var(--dy) + 40px));opacity:0}}
 @media(prefers-reduced-motion:reduce){.afx *{animation:none!important}.afx-fl{display:none}}
 .atoast{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99;background:var(--ink);color:var(--chalk);border:3px solid var(--gold);padding:8px 14px;font:700 14px var(--px);text-align:center;pointer-events:none}
+
+/* 빙의 화면: 화면 전체를 덮는 전체화면 */
+.possess{position:fixed;left:0;top:0;right:0;bottom:0;z-index:60;display:flex;flex-direction:column;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));padding-left:calc(10px + env(safe-area-inset-left));padding-right:calc(10px + env(safe-area-inset-right));border:0;box-shadow:none;overflow:hidden;height:calc(var(--vh,1vh)*100)}
+.possess .posh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}.possess .posh b{font-size:18px}.possess .posh .prof{display:none}
+.possess .r3host{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;max-height:none}
+.possess .r3c{max-height:none;max-width:none}.possess .muted,.possess .plog{display:none}.possess .go{margin-top:0;flex:0 0 auto}.possess .cellpick{flex:0 0 auto}
+body:has(.possess){overflow:hidden}
 </style><link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin><link rel="preload" as="script" href="three.min.js"><script async src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous"></script></head><body><div id="app"><p style="padding:40px">불러오는 중…</p></div>
 <script>{
 // ===== 게임 데이터: 설정값·구단·이름·포지션 (실제 게임에 쓰이는 고정 데이터) =====
@@ -3554,7 +3561,8 @@ function r3render() {
   }
   // ---- 빙의 화면 ----
   const hostP = P && document.getElementById('r3pos');
-  if (hostP && r3mount(hostP, R3.pos, 640, 460)) {
+  if (hostP && r3mount(hostP, R3.pos, hostP.clientWidth || 640, hostP.clientHeight || 460)) {
+    { const ar = (R3.pos._w || 640) / Math.max(1, R3.pos.domElement.height || 460); if (Math.abs(R3.camPos.aspect - ar) > 0.001) { R3.camPos.aspect = ar; R3.camPos.updateProjectionMatrix(); } }
     R3.rendering = 'pos'; r3frame(); r3scaleAll(1);
     const bat = P.mode === 'bat';
     R3.zone.visible = true; R3.cells.forEach(c => { c.visible = !bat && P.phase === 'select'; const on = P.sel.cx === c.userData.cx && P.sel.cy === c.userData.cy; c.material.color.set(on ? '#d9622a' : c.userData.inZ ? '#ffffff' : '#0a2a1c'); c.material.opacity = on ? 0.9 : c.userData.inZ ? 0.38 : 0.5; });
@@ -3565,7 +3573,7 @@ function r3render() {
     if (P.fx && !P.hitFx) { const pts = []; const e1 = Math.min(1, (now - P.fx.t0) / P.fx.dur); for (let i = 0; i <= 24; i++) { const e = e1 * i / 24; pts.push(g3(...posBallPath(P.fx, e))); } R3.trail.geometry.setFromPoints(pts); R3.trail.visible = e1 > 0.02; } else R3.trail.visible = false;
     if (bat) { R3.catcher.show(false); R3.ump.show(false); }
     if (bat) { R3.camPos.fov = 44; R3.camPos.position.copy(g3(-1.2, 5.6, -9.6)); R3.camPos.updateProjectionMatrix(); R3.camPos.lookAt(g3(0, 2.6, 0)); r3alpha(R3.batter, 1); }
-    else { R3.camPos.fov = 9.5; R3.camPos.position.copy(g3(0.2, 6.6, 64)); R3.camPos.updateProjectionMatrix(); R3.camPos.lookAt(g3(0, 2.7, 0)); }
+    else { { const ar = Math.max(0.3, R3.camPos.aspect), th = Math.max(Math.tan(9.5 * Math.PI / 360), 0.07 / ar); R3.camPos.fov = 2 * Math.atan(th) * 180 / Math.PI; } R3.camPos.position.copy(g3(0.2, 6.6, 64)); R3.camPos.updateProjectionMatrix(); R3.camPos.lookAt(g3(0, 2.7, 0)); }
     r3shake(R3.camPos, now, bat ? 0.3 : 0.05); r3ballSh(); R3Q.shadowTick(R3.pos); R3.pos.render(R3.scene, R3.camPos); r3alpha(R3.batter, 1);
     r3overlay(hostP, P.banner || '', P.bannerC); R3.trail.visible = false;
     R3.zone.visible = false; R3.rendering = 'main';
