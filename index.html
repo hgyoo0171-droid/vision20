@@ -3572,7 +3572,7 @@ function r3render() {
     R3.ball.visible = !!bp; if (bp) { R3.ball.position.copy(g3(...bp)); R3.ball.scale.setScalar(0.35); }
     if (P.fx && !P.hitFx) { const pts = []; const e1 = Math.min(1, (now - P.fx.t0) / P.fx.dur); for (let i = 0; i <= 24; i++) { const e = e1 * i / 24; pts.push(g3(...posBallPath(P.fx, e))); } R3.trail.geometry.setFromPoints(pts); R3.trail.visible = e1 > 0.02; } else R3.trail.visible = false;
     if (bat) { R3.catcher.show(false); R3.ump.show(false); }
-    if (bat) { R3.camPos.fov = 44; R3.camPos.position.copy(g3(-1.2, 5.6, -9.6)); R3.camPos.updateProjectionMatrix(); R3.camPos.lookAt(g3(0, 2.6, 0)); r3alpha(R3.batter, 1); }
+    if (bat) { R3.camPos.fov = 44; R3.camPos.position.copy(g3(0, 5.6, -9.6)); R3.camPos.updateProjectionMatrix(); R3.camPos.lookAt(g3(0, 2.6, 0)); r3alpha(R3.batter, 1); }
     else { { const ar = Math.max(0.3, R3.camPos.aspect), th = Math.max(Math.tan(9.5 * Math.PI / 360), 0.07 / ar); R3.camPos.fov = 2 * Math.atan(th) * 180 / Math.PI; } R3.camPos.position.copy(g3(0.2, 6.6, 64)); R3.camPos.updateProjectionMatrix(); R3.camPos.lookAt(g3(0, 2.7, 0)); }
     r3shake(R3.camPos, now, bat ? 0.3 : 0.05); r3ballSh(); R3Q.shadowTick(R3.pos); R3.pos.render(R3.scene, R3.camPos); r3alpha(R3.batter, 1);
     r3overlay(hostP, P.banner || '', P.bannerC); R3.trail.visible = false;
