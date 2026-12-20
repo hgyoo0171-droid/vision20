@@ -295,6 +295,11 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .possess .r3host{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;max-height:none}
 .possess .r3c{max-height:none;max-width:none}.possess .muted,.possess .plog{display:none}.possess .go{margin-top:0;flex:0 0 auto}.possess .cellpick{flex:0 0 auto}
 body:has(.possess){overflow:hidden}
+
+.pvx{position:absolute;top:8px;z-index:3;width:min(236px,46%);background:rgba(7,22,15,.86);border:2px solid #000;box-shadow:inset 0 0 0 1px #2a5a44;color:var(--chalk);padding:6px 8px;font:11px/1.35 var(--px);pointer-events:none}
+.pvx-p{right:8px}.pvx-b{left:8px}.pvx h4{margin:0;font:700 12px var(--px);color:var(--gold)}.pvx h4 em{font-style:normal;color:#fff;margin-left:4px}.pvx small{display:block;color:#9fc2a8;font:11px var(--px);margin-bottom:3px}
+.pvx>div{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #1f4a37;padding:1px 0}.pvx>div i{font-style:normal;color:#9fc2a8;white-space:nowrap}.pvx>div b{font-weight:400;text-align:right}
+@media(max-width:700px){.pvx .opt{display:none}.pvx{width:min(150px,38%);font-size:10px;padding:4px 5px;top:4px}.pvx-p{right:4px}.pvx-b{left:4px}.pvx h4{font-size:11px}.pvx small{font-size:10px}}
 </style><link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin><link rel="preload" as="script" href="three.min.js"><script async src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous"></script></head><body><div id="app"><p style="padding:40px">불러오는 중…</p></div>
 <script>{
 // ===== 게임 데이터: 설정값·구단·이름·포지션 (실제 게임에 쓰이는 고정 데이터) =====
@@ -4770,6 +4775,22 @@ function pitStop() {
 }
 
 // --- 화면 ---
+
+// 빙의 화면 선수 정보 패널(투수·타자): 능력치, 올해 기록, 오늘 기록, 이번 타석 상황. 모두 저장된 데이터에서 읽는다.
+function posInfo(P) {
+  const G = LV.G, pit = P.mode === 'bat' ? P.opp : P.who, bat = P.mode === 'bat' ? P.who : P.opp, pr = pitcherProfile(pit);
+  const seasonB = (() => { const q = bat.gs && bat.gs.y === S.year ? bat.gs : null; if (!q || !q.ab) return '기록 없음'; const den = q.ab + q.bb + q.sf + q.hbp, obp = den ? (q.h + q.bb + q.hbp) / den : 0, tb = q.h + q.d2 + 2 * q.d3 + 3 * q.hr, slg = q.ab ? tb / q.ab : 0; return `타율 ${(q.h / q.ab).toFixed(3).replace(/^0/, '')} · ${q.hr}홈런 ${q.rbi}타점 · OPS ${(obp + slg).toFixed(3).replace(/^0/, '')}`; })();
+  const bx = (P.mode === 'bat' ? offT(G) : offT(G)).box[bat.id], today = bx && bx.pa ? `${bx.ab}타수 ${bx.h}안타${bx.hr ? ' ' + bx.hr + '홈런' : ''}${bx.rbi ? ' ' + bx.rbi + '타점' : ''}${bx.bb ? ' ' + bx.bb + '볼넷' : ''}${bx.k ? ' ' + bx.k + '삼진' : ''}` : '첫 타석';
+  const px = defT(G).pbox[pit.id], pc = px ? px.pc : 0, lim = Math.round(pLimit(pit, defT(G).starter)), pln = px && px.bf ? `${ipStr(px.outs)}이닝 ${px.h}피안타 ${px.k}K ${px.bb}BB ${px.r}실점` : '등판 직후';
+  const last = P.pitches.length ? P.pitches[P.pitches.length - 1] : null, lastTxt = last ? `${PITCHES[last.t].n} ${last.kmh}km` : '-';
+  const a = pit.a, ba = bat.a, ars = pr.ars.map(x => PITCHES[x.t].n).join('·');
+  const row = (k, v, c) => `<div${c ? ` class="${c}"` : ''}><i>${k}</i><b>${v}</b></div>`;
+  return `<div class="pvx pvx-p"><h4>투수 <em>${esc(pit.name)}</em></h4><small>${pr.hand === 'L' ? '좌투' : '우투'} ${SLOTS[pr.slot].n} · OVR ${ovr(pit)}</small>
+      ${row('구위/제구', `${a.stu} / ${a.ctl}`)}${row('변화/체력', `${a.brk} / ${a.sta}`, 'opt')}${row('직구', `${pr.velo}km`, 'opt')}${row('구종', ars, 'opt')}${row('올해', esc(curLine(pit)) || '기록 없음')}${row('오늘', `${pc}구/${lim} · ${pln}`)}${row('직전 투구', lastTxt)}</div>
+    <div class="pvx pvx-b"><h4>타자 <em>${esc(bat.name)}</em></h4><small>OVR ${ovr(bat)}${bat.trait ? ' · ' + esc(TRAITS_N(bat.trait)) : ''}</small>
+      ${row('컨택/파워', `${ba.con} / ${ba.pow}`)}${row('선구/주루', `${ba.eye} / ${ba.spd}`, 'opt')}${row('올해', seasonB)}${row('오늘', today)}${row('카운트', `${P.b}-${P.s} · 이번 타석 ${P.pitches.length}구`)}</div>`;
+}
+const TRAITS_N = k => (typeof CFG !== 'undefined' && CFG.traits && CFG.traits[k] ? CFG.traits[k].name : k);
 function posView() {
   const P = LV.pos, me = P.who, op = P.opp;
   const head = `<div class="posh"><b>${P.mode === 'bat' ? '타석에 직접 섭니다' : '마운드에 직접 오릅니다'}</b><small>${esc(me.name)}에게 빙의 · 상대 ${esc(op.name)} (OVR ${ovr(op)})</small><small class="prof">${esc(profLine(pitcherProfile(P.mode === 'bat' ? op : me)))}</small><span class="bso">B ${Array.from({ length: 3 }, (_, i) => `<i class="${i < P.b ? 'b' : ''}"></i>`).join('')} S ${Array.from({ length: 2 }, (_, i) => `<i class="${i < P.s ? 's' : ''}"></i>`).join('')}</span></div>`;
@@ -4777,7 +4798,7 @@ function posView() {
   if (P.mode === 'bat') {
     const pt = P.pitch;
     return `<div class="possess">${head}
-      <div class="r3host" id="r3pos"><div class="r3ov"></div><canvas id="pos3d" class="pos3d" width="640" height="460" role="img" aria-label="포수 뒤에서 본 투수와 스트라이크 존"></canvas></div>
+      <div class="r3host" id="r3pos"><div class="r3ov"></div>${posInfo(P)}<canvas id="pos3d" class="pos3d" width="640" height="460" role="img" aria-label="포수 뒤에서 본 투수와 스트라이크 존"></canvas></div>
       ${P.msg ? `<p class="pmsg">${esc(P.msg)}</p>` : ''}
       ${P.phase === 'ready' ? '<button class="go" data-pos="pitch">투구 받기</button>' : P.phase === 'pitch' ? '<button class="go swing" data-pos="swing">스윙! (스페이스바)</button>' : ''}
       <p class="muted">공이 흰 테두리 존에 들어오는 순간 스윙하세요. 볼은 참으면 됩니다. 컨택 ${me.a.con} · 파워 ${me.a.pow}가 높을수록 타이밍 여유와 장타가 늘어납니다.</p>${log}</div>`;
@@ -4785,7 +4806,7 @@ function posView() {
   const cells = []; for (let cy = -2; cy <= 2; cy++) for (let cx = -2; cx <= 2; cx++) { const inZ = Math.abs(cx) <= 1 && Math.abs(cy) <= 1; cells.push(`<button class="cell ${inZ ? 'in' : 'outc'} ${P.sel.cx === cx && P.sel.cy === cy ? 'on' : ''}" data-cell="${cx},${cy}" ${P.phase !== 'select' ? 'disabled' : ''} aria-label="코스 ${cx},${cy}"></button>`); }
   return `<div class="possess">${head}
     <div class="row">${pitcherProfile(me).ars.map(a => [a.t, PITCHES[a.t]]).map(([k, v]) => `<button class="sm ${P.sel.type === k ? '' : 'ghost'}" data-ptype="${k}" ${P.phase !== 'select' ? 'disabled' : ''}>${v.n}</button>`).join('')}</div>
-    <div class="r3host" id="r3pos"><div class="r3ov"></div><canvas id="pos3d" class="pos3d ${P.phase === 'select' ? 'pick' : ''}" width="640" height="460" role="img" aria-label="투수 뒤에서 본 타자와 코스판. 칸을 눌러 코스를 고르세요"></canvas></div>
+    <div class="r3host" id="r3pos"><div class="r3ov"></div>${posInfo(P)}<canvas id="pos3d" class="pos3d ${P.phase === 'select' ? 'pick' : ''}" width="640" height="460" role="img" aria-label="투수 뒤에서 본 타자와 코스판. 칸을 눌러 코스를 고르세요"></canvas></div>
     <details class="cellpick"><summary>코스 버튼으로 고르기</summary><div class="grid5">${cells.join('')}</div></details>
     ${P.phase === 'meter' ? '<div class="meter"><i class="sweet"></i><i id="needle" class="needle"></i></div>' : ''}
     ${P.msg ? `<p class="pmsg">${esc(P.msg)}</p>` : ''}
