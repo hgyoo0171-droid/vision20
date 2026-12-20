@@ -3044,11 +3044,12 @@ function r3mergeStatic(sc, keep) {
 // 품질과 무관합니다 (이 파일은 R3·THREE 객체만 만지고 게임 상태 G, LV.pos 의 판정값은 읽기만 합니다).
 const R3Q = {
   KEY: 'v20_gfx',
-  // div: 화면 너비 구간별 "한 점을 몇 화면 픽셀로 키울지" (클수록 거친 도트, 부하 적음)
+  // div: 기기 화면 픽셀 기준 구간별로 "한 점을 몇 기기 픽셀로 키울지" (클수록 거친 도트, 부하 적음). 구간: 기기 너비 1800px 이상 / 600px 이상 / 그 미만
+  // 고해상도 화면(스마트폰·레티나)에서는 CSS 픽셀이 아니라 기기 픽셀 기준으로 그려 흐려지지 않는다. 도트 크기는 항상 정수 배라 계단 테두리가 또렷함.
   LV: [
     { id: 'high', name: '높음', div: [3, 2, 1], shadowEvery: 2, crowd: 3600 },
     { id: 'mid', name: '보통', div: [4, 3, 2], shadowEvery: 4, crowd: 2200 },
-    { id: 'low', name: '낮음', div: [5, 3, 2], shadowEvery: 0, crowd: 1000 },
+    { id: 'low', name: '낮음', div: [6, 4, 3], shadowEvery: 0, crowd: 1000 },
   ],
   mode: 'auto', lvl: 0, // mode: auto|low|mid|high, lvl: 현재 적용 단계(0=높음)
   st: { fps: 0, avg: 0, ms: 0, calls: 0, tris: 0, w: 0, h: 0, sc: 0, shadow: 0 },
@@ -3070,7 +3071,8 @@ const R3Q = {
     [R3.main, R3.pos].forEach(r => { if (!r) return; r._w = 0; r._sf = 0; r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = true; });
   },
   // 해상도: 호스트 너비로 구간을 고르고 단계별 배율로 축소
-  divFor(hw) { return this.cur().div[hw >= 900 ? 0 : hw >= 300 ? 1 : 2]; },
+  dpr() { return Math.max(1, Math.min(3, window.devicePixelRatio || 1)); },
+  divFor(hw) { const dw = hw * this.dpr(); return this.cur().div[dw >= 1800 ? 0 : dw >= 600 ? 1 : 2]; },
   // 그림자 지도는 N프레임마다 한 번만 다시 그린다 (움직임이 느린 그림자라 눈에 거의 띄지 않음)
   shadowTick(r) { const n = this.cur().shadowEvery; if (!n) return; r._sf = (r._sf || 0) + 1; if (R3.force || r._sf >= n) { r._sf = 0; r.shadowMap.needsUpdate = true; } },
   // 프레임 시간 표본: busy(연출 중)일 때만 모으고, 한가한 15fps 구간은 제외
@@ -3413,8 +3415,9 @@ function r3mount(host, r, W, H) {
   if (!host) return false;
   if (r.domElement.parentNode !== host) { host.insertBefore(r.domElement, host.firstChild); host.classList.add('r3on'); }
   // 도트 3D: 화면 너비의 절반 해상도로 그린 뒤 정수 배(2배)로 키워 픽셀을 또렷하게 유지
-  const hw = host.clientWidth || W, sc = R3Q.divFor(hw), iw = Math.floor(hw / sc), ih = Math.round(iw * H / W);
-  if (r._w !== iw) { r._w = iw; r.shadowMap.needsUpdate = true; r.setSize(iw, ih, false); r.domElement.style.width = iw * sc + 'px'; r.domElement.style.height = ih * sc + 'px'; }
+  // 기기 픽셀 기준으로 정수 배 도트: 그리는 크기 = 화면 너비(기기 픽셀) / 도트 크기, 화면에는 정확히 그 정수 배로 늘려 보여 줌
+  const hw = host.clientWidth || W, dpr = R3Q.dpr(), sc = R3Q.divFor(hw), iw = Math.floor(hw * dpr / sc), ih = Math.round(iw * H / W);
+  if (r._w !== iw || r._dpr !== dpr) { r._w = iw; r._dpr = dpr; r.shadowMap.needsUpdate = true; r.setSize(iw, ih, false); r.domElement.style.width = (iw * sc / dpr) + 'px'; r.domElement.style.height = (ih * sc / dpr) + 'px'; }
   return true;
 }
 function r3overlay(host, txt, color) { let o = host.querySelector('.r3ov'); if (!o) return; if (o.dataset.t !== txt) { o.dataset.t = txt; o.textContent = txt; o.style.color = color || '#ffd65a'; o.classList.toggle('on', !!txt); } }
