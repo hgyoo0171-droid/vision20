@@ -313,6 +313,7 @@ body:has(.possess){overflow:hidden}
 @media(max-width:600px){.rvlist{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.rvc{padding:8px}}
 .vsrow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:stretch;margin:0 0 8px}
 .vsrow>div{border:3px solid var(--ink);background:var(--panel2);padding:8px;text-align:center}.vsrow>div.me{background:#f7d98a}.vsrow b{font:700 13px var(--px);overflow-wrap:anywhere}.vsrow span,.vsrow small{display:block;font:12px var(--px);margin-top:4px}
+.onform{display:grid;gap:10px;margin:12px 0;max-width:420px}.onform label{display:grid;gap:4px}.onform .onpub{display:flex;align-items:center;gap:8px;min-height:44px}.onform .onpub input{width:20px;height:20px;min-height:0;flex:none}
 .vsrow>.vsn{background:var(--board);color:var(--chalk);display:grid;align-content:center}.vsrow>.vsn b{font-size:18px;color:var(--gold);white-space:nowrap}
 </style><link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin><link rel="preload" as="script" href="three.min.js"><script async src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous"></script></head><body><div id="app"><p style="padding:40px">불러오는 중…</p></div>
 <script>{
@@ -2022,11 +2023,18 @@ function rvClean() {
   if (!V.slots.length) V.on = false; if (V.vs && !Array.isArray(V.vs)) V.vs = [];
 }
 function rvLogSeason() { rvState().log[S.year] = rvMakeSeason(teamPlayers(S.my), S.year, S.captain); } // 개막 직후(엔트리 정리 뒤)
+// 올해 일정표의 실제 결과로 계산한 맞대결. g: { m: 월, h: 홈 여부, my, op: 점수 }
+function rvVs(ti) {
+  const g = S.sched.filter(x => x[3] && ((x[0] === S.my && x[1] === ti) || (x[1] === S.my && x[0] === ti))).sort((a, b) => a[2] - b[2]).map(x => { const h = x[0] === S.my; return { m: x[2] + 4, h, my: h ? x[3][0] : x[3][1], op: h ? x[3][1] : x[3][0] }; });
+  return { g, w: g.filter(x => x.my > x.op).length, l: g.filter(x => x.my < x.op).length, t: g.filter(x => x.my === x.op).length };
+}
 function rvLogResult() { // 시즌 정산 뒤: 그해 성적을 붙임
   const h = S.hist[S.hist.length - 1], e = h && rvState().log[h.y]; if (e) e.res = { w: h.w, l: h.l, rank: h.rank, reach: h.reach };
   const ts = rvTeams(); if (!h || !ts.length) return; const v = headToHead(S.my, 1), st = standings(S.st), V = rvState(); // 라이벌과의 올해 맞대결 요약
-  V.vs = (V.vs || []).filter(x => x.y !== h.y).concat(ts.map(ti => ({ y: h.y, name: tname(ti), w: v[ti][0], l: v[ti][1], t: v[ti][2], my: h.rank, rank: st.findIndex(r => r.i === ti) + 1, u: S.rv.slots.some(s => s.ti === ti && s.last === h.y) ? 1 : 0 })));
+  V.vs = (V.vs || []).filter(x => x.y !== h.y).concat(ts.map(ti => ({ y: h.y, name: tname(ti), w: v[ti][0], l: v[ti][1], t: v[ti][2], my: h.rank, rank: st.findIndex(r => r.i === ti) + 1, ...rvVsNet(ti, h.y) })));
 }
+// 상대 유저의 로스터로 치른 시즌이면(u: 1) 온라인 전적에 쓸 상대 구단 번호·감독·구단 이름·경기별 점수를 함께 남김
+function rvVsNet(ti, y) { const s = S.rv.slots.find(s => s.ti === ti && s.last === y); return s ? { u: 1, c: s.pack.cid, o: s.pack.owner, n: s.pack.club.nick, g: rvVs(ti).g.map(x => [x.m, x.h ? 1 : 0, x.my, x.op]) } : { u: 0 }; }
 // 내 구단 묶음 만들기 (아직 저장하거나 보내지 않음). 이름 등이 공개 기준에 맞지 않으면 { ok:false, msg }
 function rvMyPack(owner, cid) {
   const t = S.teams[S.my], club = { city: t.city, nick: t.nick, color: t.color, park: S.my };
@@ -4684,14 +4692,14 @@ function recCheck() {
 // 게임은 서버를 기다리지 않습니다. 모든 통신은 뒤에서 하고, 실패하면 이유만 남기고 나중에 다시 시도합니다.
 // 공유는 기본으로 꺼져 있고, 켜기 전에는 내 데이터를 보내지 않습니다. ONLINE_URL이 비어 있으면 온라인 화면이 아예 나오지 않습니다.
 let ONLINE_URL = 'https://vision20-rivals.hgyoo0171.workers.dev'; // 서버 주소 (끝에 / 없이). 비우면 온라인 기능이 꺼짐
-const ON = { list: [], key: '', find: '', busy: false, sync: false, ref: false, wait: 0, fails: 0, msg: '', mine: null, rep: new Set(), ms: 8000 };
+const ON = { list: [], key: '', find: '', busy: false, sync: false, ref: false, wait: 0, fails: 0, msg: '', mine: null, prof: null, rec: null, packs: new Map(), rep: new Set(), ms: 8000 };
 const ON_DEL = 'vision20-online-del'; // 프로필을 지웠지만 서버에서 아직 못 지운 신원들
 const onAvail = () => !!ONLINE_URL && !/claude/i.test(location.hostname); // claude.ai 안에서는 외부 접속이 막혀 있음
 const onKey = () => accKey('vision20-online');
 const onValidId = o => !!o && /^u_[0-9a-f]{24}$/.test(o.uid) && /^[0-9a-f]{64}$/.test(o.token);
-function onId() { try { const o = JSON.parse(localStorage.getItem(onKey()) || 'null'); return onValidId(o) ? { uid: o.uid, token: o.token, share: !!o.share } : null; } catch (e) { return null; } } // { uid, token, share } 저장 파일·저장 코드에는 들어가지 않음
+function onId() { try { const o = JSON.parse(localStorage.getItem(onKey()) || 'null'); return onValidId(o) ? { uid: o.uid, token: o.token, share: !!o.share, v: o.v === 2 ? 2 : 1 } : null; } catch (e) { return null; } } // { uid, token, share, v } v 2: 맞대결 전적 저장까지 동의함. 저장 파일·저장 코드에는 들어가지 않음
 function onIdSet(o) { try { if (o) localStorage.setItem(onKey(), JSON.stringify(o)); else localStorage.removeItem(onKey()); return true; } catch (e) { return false; } }
-const onShow = () => { if (tab === 'rival' && S && !document.querySelector('#onc:focus')) render(); };
+const onShow = () => { if (tab === 'rival' && S && !document.querySelector('.oncard input:focus') && confirmId !== 'onask') render(); };
 
 async function onApi(method, path, body, id) { // 항상 { ok, status, code, msg, data }. 예외를 던지지 않음
   const ac = new AbortController(), to = setTimeout(() => ac.abort(), ON.ms);
@@ -4721,22 +4729,31 @@ async function onFind(force) {
     ON.list = keep.concat((Array.isArray(r.data.list) ? r.data.list : []).slice(0, 20).map(onSummary).filter(p => p && p.cid !== mine && !keep.some(k => k.cid === p.cid))); ON.key = key; }
   onShow();
 }
+// 구단 받기: 같은 구단을 동시에 여러 번 부르지 않고, 받은 적이 있으면 번호(rev)만 보내 바뀌었을 때만 새로 받음
+const ON_GET = new Map();
+function onGetPack(cid, rev) {
+  if (ON_GET.has(cid)) return ON_GET.get(cid); const had = ON.packs.get(cid), v = had ? had.rev : rev;
+  const p = onApi('GET', `/v1/careers/${cid}${rvInt(v, 1, 1e9) ? '?rev=' + v : ''}`).then(r => {
+    if (r.ok && r.data && r.data.same) return had ? { ok: true, data: JSON.parse(JSON.stringify(had)) } : { ok: true, same: true };
+    if (r.ok && r.data && rvInt(r.data.rev, 1, 1e9)) { ON.packs.delete(cid); ON.packs.set(cid, JSON.parse(JSON.stringify(r.data))); if (ON.packs.size > 8) ON.packs.delete(ON.packs.keys().next().value); } return r;
+  }).finally(() => ON_GET.delete(cid)); ON_GET.set(cid, p); return p;
+}
 function onStart(packs) { // 요약만 있는 구단은 전체 기록을 받은 뒤 시작
   if (!packs.some(p => p.light)) return rvStart(packs); if (LV) return '중계 중인 경기를 먼저 끝내 주세요.'; if (ON.busy) return;
   ON.busy = true; const g = S;
   (async () => {
-    const got = await Promise.all(packs.map(async p => p.light ? await onApi('GET', '/v1/careers/' + p.cid) : { ok: true, data: p })); ON.busy = false; if (S !== g) return;
+    const got = await Promise.all(packs.map(async p => p.light ? await onGetPack(p.cid) : { ok: true, data: p })); ON.busy = false; if (S !== g) return;
     const bad = got.findIndex(r => !r.ok), odd = got.findIndex((r, i) => r.ok && (!r.data || r.data.cid !== packs[i].cid));
     if (bad >= 0) { flash = `${packs[bad].club.nick}: ${got[bad].msg} ${got[bad].status === 404 ? '다른 구단을 골라 주세요.' : '잠시 뒤 다시 하거나 기본 제공 구단을 골라 주세요.'}`; if (got[bad].status === 404) { ON.list = ON.list.filter(p => p.cid !== packs[bad].cid); S._rvSel = rvSel().filter(c => c !== packs[bad].cid); } }
-    else flash = odd >= 0 ? '받은 구단 데이터가 맞지 않습니다.' : rvStart(got.map(r => r.data));
+    else flash = odd >= 0 ? '받은 구단 데이터가 맞지 않습니다.' : rvStart(got.map(r => r.data)); rvState().slots.forEach(s => { const r = got.find(r => r.ok && r.data && r.data.cid === s.pack.cid); if (r && rvInt(r.data.rev, 1, 1e9)) { s.rev = r.data.rev; s.chk = rvNextOpen(); } }); // 방금 받았으므로 이번 비시즌에는 다시 확인하지 않음
     save(); onShow();
   })();
 }
 async function onRefresh() { // 참가 중인 구단의 주인이 더 진행했는지 비시즌마다 한 번 확인
   if (ON.ref || !['review', 'stove', 'camp', 'pre'].includes(S.phase) || !rvState().on) return; const g = S, y = rvNextOpen(); if (y > CFG.years) return;
   const s = S.rv.slots.find(s => s.chk !== y && !/^c_seed/.test(s.pack.cid)); if (!s) return;
-  ON.ref = true; const r = await onApi('GET', '/v1/careers/' + s.pack.cid); ON.ref = false; if (S !== g || rvNextOpen() !== y) return;
-  if (!r.ok && onLater(r)) return onFail(); s.chk = y; if (r.ok) rvMerge(s, r.data); save(); onShow();
+  ON.ref = true; const r = await onGetPack(s.pack.cid, s.rev); ON.ref = false; if (S !== g || rvNextOpen() !== y) return;
+  if (!r.ok && onLater(r)) return onFail(); s.chk = y; if (r.ok && !r.same) { rvMerge(s, r.data); if (rvInt(r.data.rev, 1, 1e9)) s.rev = r.data.rev; } save(); onShow();
 }
 
 // ---- 올리기 ----
@@ -4746,8 +4763,22 @@ function onPending() { // 아직 안 올렸거나 그 뒤로 바뀐 연차
   const V = rvState(), t = S.teams[S.my], club = { city: t.city, nick: t.nick, color: t.color, park: S.my }, out = [];
   for (let y = 1; y <= RV_YEARS; y++) if (V.log[y]) { const h = onHash(JSON.stringify([club, S.diff, V.log[y]])); if (V.mine.up[y] !== h) out.push({ y, h, body: { fmt: RV_FMT, bal: RV_BAL, club, diff: S.diff, season: V.log[y] } }); } return out;
 }
+// 아직 안 보낸 라이벌 맞대결 결과. 보낸 표시는 S.rv.mine.res, 매칭 번호는 S.rv.mine.m에 둠
+const onResKey = x => x.y + x.c;
+const onRecs = () => (rvState().vs || []).filter(x => x && x.u === 1 && /^c_[a-z0-9]{8,32}$/.test(x.c) && rvInt(x.y, 1, RV_YEARS) && Array.isArray(x.g) && x.g.length && !(S.rv.mine.res || {})[onResKey(x)]);
+const onOldSrv = r => r.code === 'path' || r.code === 'method'; // 서버가 아직 옛 버전
+async function onSendRec(g, id, x) { // true: 끝(성공했거나 다시 보내도 소용없음), false: 나중에 다시
+  const M = g.rv.mine, m = M.m = M.m && typeof M.m === 'object' ? M.m : {}, res = M.res = M.res && typeof M.res === 'object' ? M.res : {}, same = () => S === g && g.rv.mine === M;
+  if (!/^r_[0-9a-f]{24}$/.test(m[x.c])) {
+    const r = await onApi('POST', '/v1/matches', { my: M.cid, opp: x.c, y: Math.min(...g.rv.vs.filter(v => v.c === x.c).map(v => v.y)), nick: x.o, club: x.n }, id); if (!same()) return false;
+    if (!r.ok) { if (onLater(r) || onOldSrv(r) || r.status === 401) { onFail(); return false; } res[onResKey(x)] = 1; ON.msg = '맞대결 전적을 저장하지 못했습니다. ' + r.msg; return true; } m[x.c] = r.data.id;
+  }
+  const r = await onApi('PUT', `/v1/matches/${m[x.c]}/results/${x.y}`, { my_rank: x.my, opp_rank: x.rank, games: x.g }, id); if (!same()) return false;
+  if (r.code === 'none') { delete m[x.c]; onFail(); return false; } if (!r.ok && (onLater(r) || onOldSrv(r) || r.status === 401)) { onFail(); return false; }
+  res[onResKey(x)] = 1; if (r.ok) onOk(); else if (r.code !== 'dup') ON.msg = '맞대결 전적을 저장하지 못했습니다. ' + r.msg; return true; // dup: 저장을 되돌려 다시 치른 시즌. 처음 등록한 결과가 남음
+}
 async function onSync() {
-  if (ON.sync) return; const id = onId(); if (!id || !id.share || rvState().mine.off) return; const g = S, list = onPending(); if (!list.length) return; ON.sync = true;
+  if (ON.sync) return; const id = onId(); if (!id || !id.share || rvState().mine.off) return; const g = S, list = onPending(), recs = id.v === 2 ? onRecs() : []; if (!list.length && !recs.length) return; ON.sync = true;
   try {
     let bad = ''; if (!S.rv.mine.cid) S.rv.mine.cid = onNewCid();
     for (const x of list) {
@@ -4758,17 +4789,27 @@ async function onSync() {
       else if (onLater(r)) { ON.msg = r.msg + ' 나중에 자동으로 다시 올립니다.'; onFail(); return; }
       else { g.rv.mine.up[x.y] = x.h; ON.msg = bad = `${x.y}년 차를 올리지 못했습니다. ${r.msg}`; } // 다시 보내도 같은 결과이므로 내용이 바뀔 때까지 쉼
     }
+    for (const x of recs) { if (!await onSendRec(g, id, x)) return; const now = onId(); if (!now || now.uid !== id.uid || !now.share || g.rv.mine.off) return; }
+    if (recs.length) { save(); if (tab === 'rival') onLoadRec(); }
   } finally { ON.sync = false; onShow(); }
 }
 function onTick() { if (!onAvail() || !S || Date.now() < ON.wait) return; onSync(); onRefresh(); } // 저장할 때마다 불림. 할 일이 없으면 바로 끝남
 
 // ---- 공유 관리 ----
-const onOpen = () => { if (!onAvail()) return; onFind(); onMine(); };
-async function onMine() { const id = onId(); ON.mine = null; if (!id) return; const r = await onApi('GET', '/v1/me', null, id), now = onId(); if (r.ok && now && now.uid === id.uid && Array.isArray(r.data.list)) { ON.mine = r.data.list.map(onSummary).filter(Boolean); onShow(); } }
-async function onShare() {
+const onOpen = () => { if (!onAvail()) return; onFind(); onMine(); onLoadRec(); };
+async function onLoadRec() { const id = onId(); if (!id) { ON.rec = null; return; } const r = await onApi('GET', '/v1/records', null, id), now = onId(); if (r.ok && now && now.uid === id.uid && Array.isArray(r.data.list)) { ON.rec = { uid: id.uid, list: r.data.list.slice(0, 50), away: r.data.away || {} }; onShow(); } }
+function onProf(id, o) { ON.prof = o && rvCheckNick(o.nick) && typeof o.public === 'boolean' ? { uid: id.uid, nick: o.nick, club: rvCheckNick(o.club) ? o.club : '', public: o.public } : null; }
+function onForm() { // 동의 화면에 적은 닉네임·구단 이름·공개 여부
+  const v = s => document.querySelector(s), nick = v('#onnick').value.trim(), club = v('#onclub').value.trim(), f = { nick, club, public: v('#onpub').checked };
+  if (!rvCheckNick(nick)) f.bad = '닉네임은 한글, 영문, 숫자로 12자까지 쓸 수 있습니다.'; else if (!rvCheckNick(club)) f.bad = '구단 이름은 한글, 영문, 숫자로 12자까지 쓸 수 있습니다.'; return f;
+}
+async function onSetPublic() { const id = onId(), P = ON.prof; if (!id || !P) return; const r = await onApi('PATCH', '/v1/me', { public: !P.public }, id), now = onId(); if (!now || now.uid !== id.uid) return; if (r.ok) { onProf(id, r.data); ON.msg = r.data.public ? '내 구단을 공개했습니다.' : '비공개로 바꿨습니다. 다른 유저의 목록에 나오지 않습니다.'; } else ON.msg = '바꾸지 못했습니다. ' + r.msg; onShow(); }
+async function onMine() { const id = onId(); ON.mine = null; if (!id) return; const r = await onApi('GET', '/v1/me', null, id), now = onId(); if (r.ok && now && now.uid === id.uid && Array.isArray(r.data.list)) { onProf(id, r.data); ON.mine = r.data.list.map(onSummary).filter(Boolean); onShow(); } }
+async function onShare(f) {
   let id = onId(); ON.msg = '연결하는 중…'; const who = accState().cur;
-  if (!id) { const r = await onApi('POST', '/v1/users', { nick: accCur().name }); if (accState().cur !== who) return; if (!r.ok) { ON.msg = '공유를 켜지 못했습니다. ' + r.msg; return onShow(); } id = { uid: r.data.uid, token: r.data.token }; if (!onValidId(id)) { ON.msg = '공유를 켜지 못했습니다.'; return onShow(); } }
-  if (!onIdSet({ ...id, share: true })) { ON.msg = '저장 공간이 부족해 공유를 켜지 못했습니다.'; onApi('DELETE', '/v1/me', null, id); return onShow(); }
+  if (!id) { const r = await onApi('POST', '/v1/users', { nick: f.nick, club: f.club, public: f.public }); if (accState().cur !== who) return; if (!r.ok) { ON.msg = '공유를 켜지 못했습니다. ' + r.msg; return onShow(); } id = { uid: r.data.uid, token: r.data.token }; if (!onValidId(id)) { ON.msg = '공유를 켜지 못했습니다.'; return onShow(); } onProf(id, r.data.profile); }
+  else { const r = await onApi('PATCH', '/v1/me', { nick: f.nick, club: f.club, public: f.public }, id), now = onId(); if (accState().cur !== who || !now || now.uid !== id.uid) return; if (!r.ok) { ON.msg = '저장하지 못했습니다. ' + r.msg; return onShow(); } onProf(id, r.data); }
+  if (!onIdSet({ uid: id.uid, token: id.token, share: true, v: 2 })) { ON.msg = '저장 공간이 부족해 공유를 켜지 못했습니다.'; onApi('DELETE', '/v1/me', null, id); return onShow(); }
   ON.msg = ''; onOk(); if (S) { delete rvState().mine.off; save(); } onShow(); setTimeout(() => { if (tab === 'rival') onMine(); }, 1500);
 }
 function onStop() { const id = onId(); if (id) onIdSet({ ...id, share: false }); return '더 이상 올리지 않습니다. 이미 올린 구단은 서버에 남아 있습니다.'; }
@@ -4779,7 +4820,7 @@ async function onRemove(cid) { // 구단 하나 내리기
 }
 async function onWipe() { // 서버의 내 정보 전부 지우기
   const id = onId(); if (!id) return; onIdSet({ ...id, share: false }); const r = await onApi('DELETE', '/v1/me', null, id), now = onId();
-  if (r.ok || r.status === 401) { if (now && now.uid === id.uid) onIdSet(null); ON.mine = null; ON.msg = '서버에 올린 내 정보를 모두 지웠습니다.'; if (S) { rvState().mine = { cid: null, up: {} }; save(); } } else ON.msg = '지우지 못했습니다. 올리기는 멈췄습니다. ' + r.msg; onShow();
+  if (r.ok || r.status === 401) { if (now && now.uid === id.uid) onIdSet(null); ON.mine = ON.prof = ON.rec = null; ON.msg = '탈퇴했습니다. 서버에 올린 내 정보를 모두 지웠습니다.'; if (S) { rvState().mine = { cid: null, up: {} }; save(); } } else ON.msg = '지우지 못했습니다. 올리기는 멈췄습니다. ' + r.msg; onShow();
 }
 async function onReport(cid) { const r = await onApi('POST', '/v1/reports', { cid }); if (r.ok) { ON.rep.add(cid); if (S && S._rvSel) S._rvSel = S._rvSel.filter(c => c !== cid); } flash = r.ok ? '신고했습니다. 이 구단은 목록에서 뺐습니다.' : '신고하지 못했습니다. ' + r.msg; onShow(); }
 function onCopyCode() { const id = onId(); if (!id) return; const t = `${id.uid}.${id.token}`, say = m => { flash = m; onShow(); }; navigator.clipboard.writeText(t).then(() => say('복구 코드를 복사했습니다. 비밀번호처럼 다른 사람에게 보여 주지 마세요.'), () => say('이 브라우저가 복사를 막고 있습니다.')); }
@@ -4801,15 +4842,26 @@ function onFindBar() {
   return `<div class="row onbar"><span>${esc(t)}</span><button class="sm ghost" data-act="onfind" ${ON.find === 'load' ? 'disabled' : ''}>유저 구단 다시 찾기</button></div>`;
 }
 const onRepBtn = cid => `<button class="sm ${confirmId === 'r' + cid ? 'red' : 'ghost'}" data-onrep="${esc(cid)}">${confirmId === 'r' + cid ? '정말 신고' : '이름 신고'}</button>`;
+function onFields() { // 다시 그려도 적던 값이 남도록 화면의 값을 먼저 씀
+  const d = s => document.querySelector(s), P = ON.prof && onId() && ON.prof.uid === onId().uid ? ON.prof : null, val = (s, x) => esc(d(s) ? d(s).value : x), pub = d('#onpub') ? d('#onpub').checked : P ? P.public : true;
+  return `<div class="onform"><label>감독 닉네임<input id="onnick" maxlength="12" autocomplete="off" value="${val('#onnick', P ? P.nick : accCur() ? accCur().name : '')}"></label><label>대표 구단 이름<input id="onclub" maxlength="12" autocomplete="off" value="${val('#onclub', P && P.club || S.teams[S.my].nick)}"></label>
+  <label class="onpub"><input type="checkbox" id="onpub" ${pub ? 'checked' : ''}> 다른 유저에게 내 구단 공개</label><p class="muted">실명이나 연락처 대신 별명을 써 주세요. 공개를 끄면 다른 유저에게 보이지 않고, 구단 기록과 맞대결 전적만 서버에 보관합니다.</p></div>`;
+}
+function onRecCard() { // 온라인에 모인 상대별 누적 전적. 서버가 경기를 직접 확인한 것이 아니므로 공식 기록으로 표시하지 않음
+  const id = onAvail() && onId(), R = ON.rec; if (!id || !R || R.uid !== id.uid) return ''; const num = v => rvInt(v, 0, 1e6) ? v : 0, nm = (v, d) => rvCheckNick(v) ? esc(v) : d, L = R.list.filter(x => x && typeof x === 'object'), a = { w: num(R.away.w), l: num(R.away.l), t: num(R.away.t) }, n = num(R.away.leagues); if (!L.length && !n) return '';
+  return `<section class="card"><h2>누적 상대 전적 <span class="rb">참고 기록</span></h2><p class="muted">각자의 게임에서 보낸 결과입니다. 서버가 경기를 확인하지 않으므로 공식 인증 기록이 아닙니다.</p>
+  ${L.length ? `<div class="scroll"><table class="st"><thead><tr><th>상대</th><th class="n">시즌</th><th class="n">상대 전적</th><th class="n">순위 앞선 시즌</th></tr></thead><tbody>${L.map(x => `<tr><td>${nm(x.nick, '알 수 없음')} <span class="muted">${nm(x.club, '')}</span></td><td class="n">${num(x.seasons)}</td><td class="n">${wlt({ w: num(x.w), l: num(x.l), t: num(x.t) })}</td><td class="n">${num(x.above)}</td></tr>`).join('')}</tbody></table></div>` : ''}${n ? `<p>다른 유저의 리그 ${n}곳에 나간 내 구단: ${wlt(a)}</p>` : ''}</section>`;
+}
 function onCard() {
   if (!onAvail()) return ''; const id = onId(), M = rvState().mine, head = '<section class="card oncard"><h2>내 구단 공유</h2>', msg = ON.msg ? `<p class="onmsg" role="status">${esc(ON.msg)}</p>` : '';
-  const what = `<p>다른 유저의 리그에 내 구단이 라이벌로 나갈 수 있습니다.</p><ul class="news"><li>공개되는 것: 닉네임(${esc(accCur() ? accCur().name : '-')}), 구단 이름과 색, 난이도, 매년 개막 때의 선수단, 시즌 성적</li><li>보내지 않는 것: 저장 파일, 자금, 이메일, 기기 정보</li><li>최근 커리어를 5개까지 올리고, 넘으면 기록된 연차가 가장 적은 것부터 내립니다.</li><li>언제든 지울 수 있지만, 이미 받아 간 유저의 게임에는 남습니다.</li><li>도배를 막으려고 접속 주소를 알아볼 수 없게 바꾼 값을 서버에 남깁니다.</li></ul>`;
+  const what = `<p>다른 유저의 리그에 내 구단이 라이벌로 나갈 수 있습니다.</p><ul class="news"><li>공개되는 것: 감독 닉네임, 구단 이름과 색, 난이도, 매년 개막 때의 선수단, 시즌 성적</li><li>나만 보는 것: 라이벌과의 맞대결 점수와 순위. 단, 다른 유저의 리그에 나간 내 구단의 합계 성적은 그 구단 주인도 봅니다.</li><li>보내지 않는 것: 저장 파일, 자금, 이메일, 기기 정보</li><li>최근 커리어를 5개까지 올리고, 넘으면 기록된 연차가 가장 적은 것부터 내립니다.</li><li>언제든 지울 수 있지만, 이미 받아 간 유저의 게임에는 남습니다.</li><li>도배를 막으려고 접속 주소를 알아볼 수 없게 바꾼 값을 서버에 남깁니다.</li></ul>`;
   const code = `<button class="sm ghost" data-act="onshowcode">복구 코드 넣기</button>${S._onc ? '<div class="row"><input id="onc" autocomplete="off" aria-label="복구 코드" placeholder="복구 코드"><button class="sm" data-act="onuse">복구</button></div>' : ''}`;
-  if (confirmId === 'onask') return `${head}${what}<div class="row"><button class="go" data-act="onyes">동의하고 공유 켜기</button><button class="sm ghost" data-act="onno">취소</button></div></section>`;
+  if (confirmId === 'onask') return `${head}${what}${onFields()}${msg}<div class="row"><button class="go" data-act="onyes">${id && id.share ? '동의하고 저장' : '동의하고 공유 켜기'}</button><button class="sm ghost" data-act="onno">취소</button></div></section>`;
   if (!id) return `${head}<p class="muted">꺼져 있습니다. 켜기 전에는 내 구단을 보내지 않습니다.</p>${msg}<div class="row"><button class="sm" data-act="onask">공유 켜기</button>${code}</div></section>`;
   const left = id.share && !M.off ? onPending().length : 0, st = !id.share ? '올리기를 멈춘 상태입니다.' : M.off ? '이 커리어는 공유하지 않습니다.' : left ? `공유 중 · 올릴 기록 ${left}개` : Object.keys(rvState().log).length ? '공유 중 · 모두 올렸습니다.' : '공유 중 · 다음 개막 때 첫 기록을 올립니다.';
-  return `${head}<p>${st}</p>${msg}${ON.mine && ON.mine.length ? `<ul class="news">${ON.mine.map(p => { const x = rvPackSum(p); return `<li><b><i class="dot" style="background:${esc(p.club.color)}"></i>${esc(p.club.city)} ${esc(p.club.nick)}</b> <span class="muted">${x.last}년 차까지 · 우승 ${x.titles}회${p.hidden ? ' · 신고로 숨겨짐' : ''}</span> <button class="sm ${confirmId === 'd' + p.cid ? 'red' : 'ghost'}" data-ondel="${esc(p.cid)}">${confirmId === 'd' + p.cid ? '정말 내리기' : '내리기'}</button></li>`; }).join('')}</ul>` : ''}
-  <div class="row">${!id.share ? '<button class="sm" data-act="onask">다시 올리기</button>' : M.off ? '<button class="sm" data-act="onresume">이 커리어 공유하기</button>' : '<button class="sm ghost" data-act="onstop">올리기 멈추기</button>'}<button class="sm ghost" data-act="oncode">복구 코드 복사</button>${confirmId === 'onwipe' ? '<button class="sm red" data-act="onwipe2">서버에서 정말 모두 지우기</button>' : '<button class="sm ghost" data-act="onwipe">서버에서 모두 지우기</button>'}</div>
+  const P = ON.prof && ON.prof.uid === id.uid ? ON.prof : null, me = P ? `<p>감독 <b>${esc(P.nick)}</b>${P.club ? ` · 구단 <b>${esc(P.club)}</b>` : ''} · ${P.public ? '공개' : '비공개'}</p>` : '', old = id.share && id.v < 2 ? '<p class="muted">맞대결 전적까지 저장하려면 \'프로필 고치기\'에서 새 안내에 동의해 주세요.</p>' : '';
+  return `${head}${me}<p>${st}</p>${old}${msg}${ON.mine && ON.mine.length ? `<ul class="news">${ON.mine.map(p => { const x = rvPackSum(p); return `<li><b><i class="dot" style="background:${esc(p.club.color)}"></i>${esc(p.club.city)} ${esc(p.club.nick)}</b> <span class="muted">${x.last}년 차까지 · 우승 ${x.titles}회${p.hidden ? ' · 신고로 숨겨짐' : ''}</span> <button class="sm ${confirmId === 'd' + p.cid ? 'red' : 'ghost'}" data-ondel="${esc(p.cid)}">${confirmId === 'd' + p.cid ? '정말 내리기' : '내리기'}</button></li>`; }).join('')}</ul>` : ''}
+  <div class="row">${!id.share ? '<button class="sm" data-act="onask">다시 올리기</button>' : M.off ? '<button class="sm" data-act="onresume">이 커리어 공유하기</button>' : '<button class="sm ghost" data-act="onstop">올리기 멈추기</button><button class="sm ghost" data-act="onask">프로필 고치기</button>'}${P ? `<button class="sm ghost" data-act="onpub">${P.public ? '비공개로 바꾸기' : '공개로 바꾸기'}</button>` : ''}<button class="sm ghost" data-act="oncode">복구 코드 복사</button>${confirmId === 'onwipe' ? '<button class="sm red" data-act="onwipe2">정말 탈퇴하고 모두 지우기</button>' : '<button class="sm ghost" data-act="onwipe">라이벌 온라인 탈퇴</button>'}</div>
   <p class="muted">브라우저 데이터를 지우면 올린 구단을 관리할 수 없으니 복구 코드를 보관해 두세요. 복구 코드는 비밀번호처럼 다뤄 주세요.</p></section>`;
 }
 
@@ -4850,11 +4902,7 @@ const rvPackSum = p => { const s = Object.values(p.seasons), r = s.filter(x => x
 const rvMenuText = () => { const V = rvState(); return !V.on ? '다른 감독의 구단과 겨루기' : V.slots.map(s => esc(s.last ? S.teams[s.ti].nick : s.pack.club.nick)).join(' · '); };
 const rvTag = i => rvTeams().includes(i) ? ' <span class="rb">라이벌</span>' : '';
 
-// 맞대결 카드: 올해 일정표의 실제 결과로 계산
-function rvVs(ti) {
-  const g = S.sched.filter(x => x[3] && ((x[0] === S.my && x[1] === ti) || (x[1] === S.my && x[0] === ti))).sort((a, b) => a[2] - b[2]).map(x => { const h = x[0] === S.my; return { m: x[2] + 4, h, my: h ? x[3][0] : x[3][1], op: h ? x[3][1] : x[3][0] }; });
-  return { g, w: g.filter(x => x.my > x.op).length, l: g.filter(x => x.my < x.op).length, t: g.filter(x => x.my === x.op).length };
-}
+// 맞대결 카드
 const wlt = v => `${v.w}승 ${v.l}패${v.t ? ` ${v.t}무` : ''}`;
 function rvVsCard(inner) { // inner: 다른 카드 안에 넣을 때
   const ts = rvTeams(); if (!ts.length || !S.st || !['season', 'post', 'review'].includes(S.phase)) return '';
@@ -4886,7 +4934,7 @@ function rival() {
   ${left ? `<section class="card"><h2>구단 고르기</h2><p>${y}년 차 개막부터 들어올 구단을 ${RV_MAX}팀까지 고르세요. 2팀은 우승하기가 더 어렵습니다. 8시즌을 모두 함께하면 엔딩 점수에 1팀 +${BAL.ending.rivalBonus[1]}점, 2팀 +${BAL.ending.rivalBonus[2]}점을 받고, 일부 시즌만 함께하면 그만큼만 받습니다.</p><p class="muted">'기본 제공'은 실제 유저가 아니라 자동 플레이로 만든 구단입니다. 막대는 연차별 전력이고, 색이 진한 막대가 ${y}년 차입니다.</p>
   ${onFindBar()}<div class="rvlist">${rvChoices().map(rvPackCard).join('')}</div>
   <div class="row rvgo"><button class="sm ghost" data-act="rvrand">무작위로 고르기</button><button class="go" data-act="rvon" ${sel.length && sel.slice().sort().join() !== cur && !ON.busy ? '' : 'disabled'}>${ON.busy ? '구단을 받는 중…' : !sel.length ? '구단을 골라 주세요' : sel.slice().sort().join() === cur ? '지금 참가 중인 구단입니다' : `${sel.length}팀으로 ${V.on ? '바꾸기' : '시작하기'}`}</button></div></section>` : '<section class="card"><p class="muted">남은 개막이 없어 새 구단을 넣을 수 없습니다.</p></section>'}
-  ${rvHistCard()}${onCard()}`;
+  ${rvHistCard()}${onRecCard()}${onCard()}`;
 }
 
 // ===== 업적 달성 연출: 팝업 · 픽셀 트로피 · 희귀도별 효과 · 도트 파티클 · 효과음 =====
@@ -5713,7 +5761,7 @@ document.addEventListener('click', e => {
     acclogout: () => { if (LV) return '중계 중인 경기를 먼저 끝내 주세요.'; if (S) save(); accLogout(); profReset(); S = null; tab = 'login'; confirmId = null; },
     reset: () => { confirmId = 'reset'; },
     rvon: () => { confirmId = null; return onStart(rvSel().map(c => rvChoices().find(p => p.cid === c)).filter(Boolean)); },
-    onfind: () => { onFind(true); }, onask: () => { confirmId = 'onask'; }, onno: () => { confirmId = null; }, onyes: () => { confirmId = null; onShare(); }, onstop: () => onStop(), onresume: () => onResume(),
+    onfind: () => { onFind(true); }, onask: () => { confirmId = 'onask'; }, onno: () => { confirmId = null; }, onyes: () => { const f = onForm(); if (f.bad) { ON.msg = f.bad; return; } confirmId = null; onShare(f); }, onpub: () => { onSetPublic(); }, onstop: () => onStop(), onresume: () => onResume(),
     onwipe: () => { confirmId = 'onwipe'; }, onwipe2: () => { confirmId = null; onWipe(); }, oncode: () => onCopyCode(), onshowcode: () => { S._onc = !S._onc; }, onuse: () => { const v = $('#onc').value; onUseCode(v); },
     rvoff: () => { S._rvSel = null; return rvDisable(); },
     rvrand: () => { rvPickRandom(); },
