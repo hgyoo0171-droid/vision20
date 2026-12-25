@@ -3124,8 +3124,8 @@ function f3ball(g, x, z, y) {
   g.fillStyle = '#fff'; g.strokeStyle = '#c33'; g.lineWidth = 1.5; g.beginPath(); g.arc(b.x, b.y, r, 0, Math.PI * 2); g.fill(); g.stroke();
 }
 function f3text(g, t, color, size) { g.font = `bold ${Math.round(size / 12) * 12}px Galmuri11,monospace`; g.textAlign = 'center'; g.lineWidth = 8; g.strokeStyle = '#0b2a1e'; g.strokeText(t, CAM.W / 2, 70); g.fillStyle = color; g.fillText(t, CAM.W / 2, 70); }
-function drawField3D() {
-  const cv = document.getElementById('fld3d'); if (!cv || !LV) return; const g = cv.getContext('2d'); if (!g) return;
+function drawField3D(id = 'fld3d') {
+  const cv = document.getElementById(id); if (!cv || !LV) return; const g = cv.getContext('2d'); if (!g) return; const sc = cv.width / CAM_MAIN.W; g.setTransform(sc, 0, 0, sc, 0, 0); if (sc !== 1) g.clearRect(0, 0, CAM_MAIN.W, CAM_MAIN.H * 2);
   CAM = CAM_MAIN; if (!CAM.bg) CAM.bg = f3background(); g.drawImage(CAM.bg, 0, 0);
   const G = LV.G, ev = LV.anim && LV.anim.ev, defTi = ev ? (ev.top ? G.h.ti : G.a.ti) : defT(G).ti, offTi = defTi === G.h.ti ? G.a.ti : G.h.ti;
   const dc = S.teams[defTi].color, oc = S.teams[offTi].color, B = LV.bases || [null, null, null];
@@ -3135,8 +3135,10 @@ function drawField3D() {
   // 사람들: 먼 곳부터
   const people = FPOS.map(([x, z], i) => ({ x, z, c: dc, l: '' }));
   if (fx && fx.kind === 'hit' && fx.chase != null) { const p = people[fx.chase], e = fx.path ? f3chase(fx, t) : Math.min(1, t * 1.2), k = fx.path ? 1 : 0.85; p.x += (fx.to[0] - p.x) * e * k; p.z += (fx.to[1] - p.z) * e * k; }
-  B.forEach((r, i) => { if (r) people.push({ x: BASEW[i][0] + (i === 1 ? -5 : i === 0 ? -4 : 4), z: BASEW[i][1] - 4, c: oc, l: nm(r) }); });
-  if (!G.over) people.push({ x: -5, z: 1, c: oc, l: '' });
+  const mv = {}; if (ev && fx && fx.kind === 'hit') { for (const q of playRuns(ev)) mv[q.id] = q.from + (q.to - q.from) * runAt(ev, fx, t, q); // 3D가 없을 때도 타구와 함께 뛰게 함
+    const tg = { HR: 4, '3B': 3, '2B': 2 }[ev.res] || 1, [x, z] = r3path(tg * runAt(ev, fx, t)); people.push({ x: x - 2, z: z - 1, c: oc, l: '' }); }
+  B.forEach((r, i) => { if (r && mv[r]) { const [x, z] = r3path(Math.min(4, mv[r])); people.push({ x: x - 2, z: z - 1, c: oc, l: nm(r) }); } else if (r) people.push({ x: BASEW[i][0] + (i === 1 ? -5 : i === 0 ? -4 : 4), z: BASEW[i][1] - 4, c: oc, l: nm(r) }); });
+  if (!G.over && !(ev && fx && fx.kind === 'hit')) people.push({ x: -5, z: 1, c: oc, l: '' });
   people.sort((a, b) => b.z - a.z).forEach(p => f3man(g, p.x, p.z, p.c, p.l));
   // 공
   if (fx && fx.kind === 'pitch') { const e = Math.min(1, t * 1.15); f3ball(g, 0, 58 * (1 - e) + 0.5, 6 * (1 - e) + 2.6 * e); if (fx.call === 'F' && t > 0.87) { const u = (t - 0.87) / 0.13; f3ball(g, fx.side * 60 * u, -10 * u, 2.6 + 40 * u * (1 - u) * 2); } }
@@ -3179,7 +3181,7 @@ let F3_LAST = 0;
 requestAnimationFrame(function f3loop(ts) { try { if (!document.hidden && typeof tab !== 'undefined' && tab === 'live' && LV) {
     // 움직이는 연출이 없을 때는 15fps로 충분 → 그래픽 부하와 발열을 줄임
     const busy = LV.fx || LV.anim || LV.pos || LV.banner || LV.flash || (typeof R3 !== 'undefined' && (R3.shake || R3.flashT > 0 || R3.bRun || R3.run.size)); const now = performance.now(); R3.busyNow = !!busy;
-    if (!busy && now - F3_LAST < 66) { requestAnimationFrame(f3loop); return; } F3_LAST = now; if (!R3.tried && r3ready()) r3init(); if (R3.ok) r3render(); else { drawField3D(); if (LV.pos) drawPos3D(); } } } catch (e) { console.error(e); } requestAnimationFrame(f3loop); });
+    if (!busy && now - F3_LAST < 66) { requestAnimationFrame(f3loop); return; } F3_LAST = now; if (!R3.tried && r3ready()) r3init(); if (R3.ok) r3render(); else { drawField3D(); if (LV.pos) posPlaying() ? drawField3D('pos3d') : drawPos3D(); } } } catch (e) { console.error(e); } requestAnimationFrame(f3loop); });
 
 // ===== 빙의 모드 입체 화면 (2.5D 캔버스, 3D가 없을 때) =====
 const ZW = 0.76, ZH = 1.07, ZY = 2.6; // 존 한 칸 크기(게임용으로 실제보다 크게)
@@ -3188,7 +3190,7 @@ const CAM_PIT = mkCam({ x: 0.3, y: 6.2, z: 66, dir: -1, look: 66, lookY: 2.6, fo
 function zoneRect(g, x0, x1, y0, y1, fill, stroke, lw) { f3poly(g, [[x0, 0, y0], [x1, 0, y0], [x1, 0, y1], [x0, 0, y1]], fill, stroke, lw); }
 function posCellXY(cx, cy, mode) { return [(mode === 'pit' ? -1 : 1) * cx * ZW, ZY - cy * ZH]; }
 function drawPos3D() {
-  const cv = document.getElementById('pos3d'); if (!cv) return; const g = cv.getContext('2d'); if (!g) return;
+  const cv = document.getElementById('pos3d'); if (!cv) return; const g = cv.getContext('2d'); if (!g) return; g.setTransform(1, 0, 0, 1, 0, 0);
   const P = LV.pos, G = LV.G, now = performance.now(), bat = P.mode === 'bat';
   CAM = bat ? CAM_BAT : CAM_PIT; if (!CAM.bg) CAM.bg = f3background(); g.drawImage(CAM.bg, 0, 0);
   const oc = S.teams[offT(G).ti].color, dc = S.teams[defT(G).ti].color;
@@ -3466,13 +3468,14 @@ function r3player(sc, withBat) {
         const a = u < 0.35 ? u / 0.35 : 1, r = u < 0.35 ? 0 : Math.min(1, (u - 0.35) / 0.25), f = u < 0.6 ? 0 : Math.min(1, (u - 0.6) / 0.4), ea = ease(a), er = ease(r);
         LK.rotation.x = u < 0.35 ? -ea * 1.25 * pr.kick : -1.25 * pr.kick + er * 1.6 * pr.kick; GA.rotation.x = -1.1 * ea + 0.6 * er; GA.rotation.z = sg * (0.3 + 0.3 * er);
         if (sk === 'over') { // 오버핸드: 팔이 머리 위로 수직에 가깝게 올라와 내리꽂음
-          A.rotation.z = -sg * 0.14; A.rotation.x = (u < 0.35 ? -ea * 2.75 : -2.75 + er * 2.95) - 0.1 * f; FA.rotation.x = -0.9 * ea + 1.0 * er; torso.rotation.y = sg * (0.55 * ea - 0.95 * er); torso.rotation.x = 0.5 * er + 0.15 * f; torso.rotation.z = sg * 0.2 * (ea - 0.6 * er); head.rotation.x = -0.2 * ea; g.position.y = -0.25 * er; }
+          A.rotation.z = -sg * 0.14; A.rotation.x = -3.3 * ea + 2.7 * er - 0.1 * f; FA.rotation.x = -0.9 * ea + 1.0 * er; torso.rotation.y = sg * (-0.55 * ea + 0.95 * er); torso.rotation.x = 0.5 * er + 0.15 * f; torso.rotation.z = sg * 0.2 * (ea - 0.6 * er); head.rotation.x = -0.2 * ea; g.position.y = -0.25 * er; }
         else if (sk === 'tq') { // 스리쿼터: 팔이 비스듬히 올라옴
-          A.rotation.z = -sg * (0.15 + 0.75 * ea); A.rotation.x = (u < 0.35 ? -ea * 2.2 : -2.2 + er * 2.5) - 0.1 * f; FA.rotation.x = -0.7 * ea + 0.8 * er; torso.rotation.y = sg * (0.7 * ea - 1.2 * er); torso.rotation.x = 0.3 * er; torso.rotation.z = sg * 0.3 * (ea - 0.5 * er); g.position.y = -0.15 * er; }
+          A.rotation.z = -sg * (0.15 + 0.75 * ea); A.rotation.x = -3.0 * ea + 2.5 * er - 0.1 * f; FA.rotation.x = -0.7 * ea + 0.8 * er; torso.rotation.y = sg * (-0.7 * ea + 1.2 * er); torso.rotation.x = 0.3 * er; torso.rotation.z = sg * 0.3 * (ea - 0.5 * er); g.position.y = -0.15 * er; }
         else if (sk === 'side') { // 사이드암: 팔이 어깨 높이로 수평, 몸통을 크게 회전하며 옆으로 휘둘러 던짐
-          A.rotation.z = -sg * (1.45 * ea + 0.1 * er); A.rotation.x = -0.15 + 0.2 * f; FA.rotation.x = -0.3 * ea + 0.2 * er; torso.rotation.y = sg * (1.05 * ea - 2.3 * er + 0.3 * f); torso.rotation.x = 0.28 * ea + 0.1 * er; torso.rotation.z = sg * 0.55 * (ea - 0.4 * er); head.rotation.y = -sg * 0.25 * ea; g.position.y = -0.45 * er; TR.rotation.x = 0.3 * er; }
+          A.rotation.z = -sg * (1.45 * ea + 0.1 * er); A.rotation.x = -0.15 + 0.2 * f; FA.rotation.x = -0.3 * ea + 0.2 * er; torso.rotation.y = sg * (-1.05 * ea + 2.3 * er - 0.3 * f); torso.rotation.x = 0.28 * ea + 0.1 * er; torso.rotation.z = sg * 0.35 * (ea - 0.6 * er); g.position.y = -0.45 * er; TR.rotation.x = 0.3 * er; }
         else { // 언더핸드: 몸을 깊이 숙이고 팔을 아래에서 위로 퍼올림
-          A.rotation.z = -sg * 0.06; A.rotation.x = (u < 0.35 ? ea * 1.2 : 1.2 - er * 2.9) - 0.3 * f; FA.rotation.x = 0.2 * ea - 0.3 * er; torso.rotation.y = sg * (0.5 * ea - 0.9 * er); torso.rotation.x = 0.35 * ea + 0.55 * er; torso.rotation.z = sg * 0.15 * er; head.rotation.x = -0.5 * er; g.position.y = -1.0 * er; LK.rotation.x -= 0.4 * er; TR.rotation.x = 0.35 * er; } }
+          A.rotation.z = -sg * (0.1 + 0.45 * ea); A.rotation.x = (u < 0.35 ? ea * 1.2 : 1.2 - er * 2.9) - 0.3 * f; FA.rotation.x = 0.2 * ea - 0.3 * er; torso.rotation.y = sg * (-0.5 * ea + 0.9 * er); torso.rotation.x = 0.35 * ea + 0.55 * er; torso.rotation.z = sg * 0.15 * er; head.rotation.x = -0.5 * er; g.position.y = -1.0 * er; LK.rotation.x -= 0.4 * er; TR.rotation.x = 0.35 * er; }
+        head.rotation.y = -torso.rotation.y * 0.8; } // 몸통은 던지는 어깨가 뒤로 갔다가(와인드업) 앞으로 나오고(릴리스), 시선은 계속 홈을 향함
       else if (kind === 'cheer') { const j = Math.abs(Math.sin(P.t * 7)); armL.rotation.x = armR.rotation.x = -2.8 + Math.sin(P.t * 12) * 0.22; armL.rotation.z = 0.4; armR.rotation.z = -0.4; foreL.rotation.x = foreR.rotation.x = -0.25; g.position.y = j * 1.5; legL.rotation.x = legR.rotation.x = -j * 0.35; head.rotation.x = -0.25; }
       else if (kind === 'catch') { const e = ease(Math.max(0, Math.min(1, u)));
         if (P.low) { torso.rotation.x = 0.8 * e; legL.rotation.x = legR.rotation.x = -0.95 * e; g.position.y = -1.25 * e; armL.rotation.x = -0.85 * e; armR.rotation.x = -0.7 * e; foreL.rotation.x = -0.45 * e; head.rotation.x = -0.35 * e; legL.rotation.z = 0.25 * e; legR.rotation.z = -0.25 * e; }
@@ -3691,7 +3694,7 @@ function r3scoreboard(G) {
 }
 
 function r3alpha(p, a) { if (p._a === a) return; p._a = a; const f = o => { if (o.material && !o.userData.keepOpacity) { o.material.transparent = a < 1; o.material.opacity = a; o.material.depthWrite = a >= 1; o.castShadow = a >= 1; } }; p.g.traverse(f); if (p === R3.batter && R3.batObj) R3.batObj.traverse(f); }
-const R3_RU = { over: 0.45, tq: 0.45, side: 0.4, under: 0.7 };
+const R3_RU = { over: 0.45, tq: 0.45, side: 0.49, under: 0.52 };
 function r3RU(pr) { return (pr && R3_RU[pr.slot]) || 0.45; }
 function r3hand(f) { const A = f.prof && f.prof.hand === 'L' ? f.armL : f.armR; f.g.updateMatrixWorld(true); const V = A.fore.localToWorld(new THREE.Vector3(0, -1.6, 0)); return [-V.x, V.y, V.z]; }
 function r3relBlend(fx, e, p0, bp) { // 공이 투수 손(릴리스 지점)에서 나가도록: 투구 시작 때 손 위치와 경로 시작점의 차이를 초반에만 섞는다
@@ -3753,10 +3756,12 @@ function r3cosTick() { // 장착한 보상이 바뀌었는지 확인하고, 우�
   if (f !== R3.celFor) { R3.celFor = f; if (f && f.res === 'HR' && R3.batMine && !(LV.fx && LV.fx.replay)) { const k = cosEquipped('hr').kind; if (k) r3celebrate(k); } }
 }
 
+// 빙의 화면에서 공을 맞힌 뒤: 스윙이 끝나면(playT) 중계와 같은 장면으로 바꿔 타구와 주루를 함께 보여 줌
+const posPlaying = () => !!(LV && LV.pos && LV.pos.phase === 'play' && performance.now() >= LV.pos.playT);
 function r3frame() {
   const now = performance.now(), dt = Math.min(0.05, (now - R3.clock) / 1000); R3.clock = now;
   const G = LV.G, ev = LV.anim && LV.anim.ev, defTi = ev ? (ev.top ? G.h.ti : G.a.ti) : defT(G).ti, offTi = defTi === G.h.ti ? G.a.ti : G.h.ti;
-  const dc = S.teams[defTi].color, oc = S.teams[offTi].color, B = LV.bases || [null, null, null], P = LV.pos;
+  const dc = S.teams[defTi].color, oc = S.teams[offTi].color, B = LV.bases || [null, null, null], P = posPlaying() ? null : LV.pos;
   r3scoreboard(G); r3dugTint(G);
   BASEW.forEach((_, i) => R3.baseM[i].material.color.set(B[i] ? '#ffb347' : '#f7f5ee'));
   // 수비
@@ -3771,8 +3776,8 @@ function r3frame() {
     if (f.cx === undefined) { f.cx = x; f.cz = z; }
     if (R3.rendering === 'main') { const dx = x - f.cx, dz = z - f.cz, d = Math.hypot(dx, dz), sp = (chasing ? 95 : 45) * dt * r3spd(); if (d > sp) { f.cx += dx / d * sp; f.cz += dz / d * sp; } else { f.cx = x; f.cz = z; } f.moving = d > 0.5; }
     if (kfx && R3.rendering === 'main') { f.low = !!fx.low; f.at(f.cx, f.cz, kfx === 'throw' ? [R3_BASES[1][0], R3_BASES[1][1]] : [0, 0]); f.pose(kfx, ku, dt); return; }
-    if (i === 0) { const pp = P ? (P.mode === 'bat' ? P.opp : P.who) : curPitcher(G); f.prof = pp ? pitcherProfile(pp) : null; f.setHand(f.prof ? f.prof.hand : 'R'); if (pp) f.setNum(r3numFor(pp.id || pp.name)); const pf = (fx && fx.kind === 'pitch') ? t : (P && P.fx && P.mode === 'bat' && P.phase === 'pitch') ? Math.min(1, (now - P.fx.t0) / P.fx.dur + 0.0001) : (P && P.mode === 'pit' && P.phase === 'flight' && P.fx) ? Math.min(1, (now - P.fx.t0) / P.fx.dur) : -1; const RU = r3RU(f.prof), D = P && P.mode === 'bat' && P.deliv, pw = Math.max(0, pf); let pu = RU + (1 - RU) * Math.min(1, pw * 2.2);
-      if (D && !(fx && fx.kind === 'pitch')) { if (now < D.t0) { pu = RU * Math.max(0, Math.min(1, (now - D.w0) / D.wind)); kind = 'pitch'; } else { const e = (now - D.t0) / D.dur; if (e < 1) { pu = RU + (1 - RU) * Math.min(1, e * 2.2); kind = 'pitch'; } } } else if (pf >= 0) kind = 'pitch'; f.at(f.cx, f.cz, [0, 0]); f.pose(kind, pu, dt); return; }
+    if (i === 0) { const pp = P ? (P.mode === 'bat' ? P.opp : P.who) : curPitcher(G); f.prof = pp ? pitcherProfile(pp) : null; f.setHand(f.prof ? f.prof.hand : 'R'); if (pp) f.setNum(r3numFor(pp.id || pp.name)); const pf = (!P && fx && fx.kind === 'pitch') ? t : (P && P.fx && P.mode === 'bat' && P.phase === 'pitch') ? Math.min(1, (now - P.fx.t0) / P.fx.dur + 0.0001) : (P && P.mode === 'pit' && P.phase === 'flight' && P.fx) ? Math.min(1, (now - P.fx.t0) / P.fx.dur) : -1; const RU = r3RU(f.prof), D = P && P.mode === 'bat' && P.deliv, pw = Math.max(0, pf); let pu = RU + (1 - RU) * Math.min(1, pw * 2.2);
+      if (D) { if (now < D.t0) { pu = RU * Math.max(0, Math.min(1, (now - D.w0) / D.wind)); kind = 'pitch'; } else { const e = (now - D.t0) / D.dur; if (e < 1) { pu = RU + (1 - RU) * Math.min(1, e * 2.2); kind = 'pitch'; } } } else if (pf >= 0) kind = 'pitch'; f.at(f.cx, f.cz, [0, 0]); f.pose(kind, pu, dt); return; }
     if (f.moving && i !== 1) { f.at(f.cx, f.cz, [x, z]); f.pose('run', 0, dt); }
     else { f.at(f.cx, f.cz, [0, 0]); f.pose(kind, 0, dt); }
   });
@@ -3792,7 +3797,7 @@ function r3frame() {
     if (ev && fx && fx.kind === 'hit' && !fx.replay && !fx.bStart && t > 0.06) { fx.bStart = true; R3.bRun = { p: 0, tg: ({ HR: 4, '3B': 3, '2B': 2 })[ev.res] || 1, id: ev.batter, hr: ev.res === 'HR', slid: false }; }
     const br = R3.bRun;
     if (br) {
-      br.p = Math.min(br.tg, br.p + (br.hr ? 1.05 : 1.5) * dt * r3spd());
+      br.p = ev && fx && fx.kind === 'hit' && !fx.replay ? Math.max(br.p, br.tg * runAt(ev, fx, t)) : Math.min(br.tg, br.p + (br.hr ? 1.05 : 1.5) * dt * r3spd());
       if (!br.hr && !LV.anim) R3.bRun = null;
       else { const done = br.p >= br.tg, [x, z] = r3path(br.p), [nx, nz] = r3path(Math.min(4, br.p + 0.05)), slide = !br.hr && br.tg >= 2 && br.tg - br.p < 0.34;
         if (slide && !br.slid) { br.slid = true; r3dust(x - 2, z - 1); }
@@ -3803,13 +3808,18 @@ function r3frame() {
   }
   // 주자
   const live = new Set();
-  B.forEach((id, i) => { if (!id) return; live.add(id); let r = R3.run.get(id); if (!r) { r = { p: ev && id === ev.batter ? 0 : i + 1 }; R3.run.set(id, r); } r.target = i + 1; r.leaving = false; });
+  B.forEach((id, i) => { if (!id) return; live.add(id); let r = R3.run.get(id); if (!r) { r = { p: ev && id === ev.batter ? 0 : i + 1 }; R3.run.set(id, r); } r.target = i + 1; r.leaving = false; if (!ev) r.go = r.out = false; });
   const sev2 = ev || LV.flash;
-  for (const [id, r] of R3.run) if (!live.has(id) && !r.leaving) { if (sev2 && sev2.runs > 0) { r.leaving = true; r.target = 4; r.hrRun = sev2.res === 'HR'; } else R3.run.delete(id); }
+  for (const [id, r] of R3.run) if (!live.has(id) && !r.leaving) { if (sev2 && sev2.runs > 0 && !r.out) { r.leaving = true; r.target = 4; r.hrRun = sev2.res === 'HR'; } else R3.run.delete(id); }
+  // 타구가 나오면 바로(뜬공이면 잡힌 뒤에) 결과에 맞게 뛰기 시작
+  if (ev && fx && fx.kind === 'hit') for (const q of playRuns(ev)) {
+    const r = R3.run.get(q.id); if (!r || r.leaving) continue; const u = fx.replay ? 1 : runAt(ev, fx, t, q); if (u > 0) r.go = true;
+    if (r.go) { r.target = q.to; r.hrRun = ev.res === 'HR'; r.out = q.out; r.p = Math.max(r.p, q.from + (q.to - q.from) * u); r.byT = true; }
+  }
   let k = 0; R3.labels.forEach(l => (l.visible = false));
   for (const [id, r] of R3.run) {
-    const moving = Math.abs(r.target - r.p) > 0.01; r.p += Math.sign(r.target - r.p) * Math.min(Math.abs(r.target - r.p), dt * (r.hrRun ? 1.05 : 1.7) * r3spd());
-    if (r.leaving && r.p >= 3.99) { R3.run.delete(id); continue; }
+    const moving = Math.abs(r.target - r.p) > 0.01; if (r.byT && ev) r.byT = false; else r.p += Math.sign(r.target - r.p) * Math.min(Math.abs(r.target - r.p), dt * (r.hrRun ? 1.05 : 1.7) * r3spd());
+    if (r.leaving && r.p >= 3.99) { R3.run.delete(id); continue; } if ((r.out || r.go && r.target === 4) && r.p >= r.target - 0.01) continue; // 아웃되거나 득점한 주자는 도착하면 사라짐
     const m = R3.runners[k++]; if (!m) continue; const [x, z] = r3path(r.p), [nx, nz] = r3path(Math.min(4, r.p + 0.05));
     m.setColor(...r3col(offTi)); m.setNum(r3numFor(id)); m.show(!(R3.rendering === 'pos' && P && P.mode === 'bat' && r.p < 0.6)); const sl = moving && !r.hrRun && Math.abs(r.target - r.p) < 0.3 && r.target >= 2; if (sl && !r.slid) { r.slid = true; r3dust(x - 2, z - 1); } if (!moving) r.slid = false;
     m.at(x - 2, z - 1, moving ? [nx - 2, nz - 1] : [0, 60]); m.pose(sl ? 'slide' : moving ? (r.hrRun && r.p > 3.3 ? 'cheer' : 'run') : 'ready', 0, dt);
@@ -3828,18 +3838,27 @@ function r3frame() {
 
 function r3render() {
   if (!R3.ok || !LV) return;
-  const G = LV.G, P = LV.pos, now = performance.now(); R3Q.sample(now, !!R3.busyNow); R3.fr = (R3.fr || 0) + 1; const dt3 = Math.min(0.05, (now - (R3.lastR || now)) / 1000); R3.lastR = now; r3fxUpdate(dt3);
+  const G = LV.G, PP = LV.pos, play = posPlaying(), P = play ? null : PP, now = performance.now(); R3Q.sample(now, !!R3.busyNow); R3.fr = (R3.fr || 0) + 1; const dt3 = Math.min(0.05, (now - (R3.lastR || now)) / 1000); R3.lastR = now; r3fxUpdate(dt3);
   R3.rendering = 'main';
   const st = r3frame();
   // ---- 메인 중계 ----
   const hostM = document.getElementById('r3main');
-  if ((!P || R3.fr % 3 === 0 || R3.force) && r3mount(hostM, R3.main, 840, 530)) {
+  if (play) r3mainCam(st, now, Math.min(0.05, dt3)); // 두 화면이 같은 카메라를 쓰므로 매 프레임 한 번만 움직임
+  if ((!PP || R3.fr % 3 === 0 || R3.force) && r3mount(hostM, R3.main, 840, 530)) {
     R3.zone.visible = false;
     if (st.ballPos) { R3.ball.visible = true; R3.ball.position.copy(g3(...st.ballPos)); R3.ball.scale.setScalar(Math.max(1, Math.min(6, R3.camMain.position.distanceTo(R3.ball.position) / 42))); } else R3.ball.visible = false; // 멀리 날아가도 공이 보이도록 거리에 따라 키움
     if (P) R3.ball.visible = false;
-    r3mainCam(st, now, Math.min(0.05, dt3)); r3shake(R3.camMain, now, 1);
+    if (!play) r3mainCam(st, now, Math.min(0.05, dt3)); r3shake(R3.camMain, now, 1);
     r3ballSh(); R3Q.shadowTick(R3.main); if (R3Q.perf) R3Q.counter(R3.main); R3.main.render(R3.scene, R3.camMain); R3Q.hud(hostM, R3.main, now);
     r3overlay(hostM, LV.fx && LV.fx.replay ? '▶ 리플레이' : LV.flash ? (LV.flash.res === 'HR' ? '홈런!' : `${LV.flash.runs}점!`) : LV.pitch && LV.pitch !== 'X' ? { B: '볼', S: '스트라이크', F: '파울' }[LV.pitch] + (LV.fx && LV.fx.pt && LV.fx.kmh ? ` · ${PITCHES[LV.fx.pt].n} ${LV.fx.kmh}km` : '') : '', LV.fx && LV.fx.replay ? '#ffffff' : LV.flash ? '#ffb347' : LV.pitch === 'B' ? '#7fe09a' : '#ffd65a');
+  }
+  // ---- 빙의 화면: 맞힌 뒤의 타구·주루 ----
+  const hostQ = play && document.getElementById('r3pos');
+  if (hostQ && r3mount(hostQ, R3.pos, hostQ.clientWidth || 640, hostQ.clientHeight || 460)) {
+    const c = R3.camPlay || (R3.camPlay = new THREE.PerspectiveCamera(40, 1.4, 8, 4000)), ar = (R3.pos._w || 640) / Math.max(1, R3.pos.domElement.height || 460), th = Math.tan(R3.camMain.fov * Math.PI / 360);
+    c.position.copy(R3.camMain.position); c.quaternion.copy(R3.camMain.quaternion); c.aspect = ar; c.fov = 2 * Math.atan(th * Math.max(1, R3.camMain.aspect / ar)) * 180 / Math.PI; c.updateProjectionMatrix(); // 화면이 좁으면 좌우가 잘리지 않게 화각을 넓힘
+    R3.zone.visible = false; R3.trail.visible = false; R3.ball.visible = !!st.ballPos; if (st.ballPos) { R3.ball.position.copy(g3(...st.ballPos)); R3.ball.scale.setScalar(Math.max(1, Math.min(6, c.position.distanceTo(R3.ball.position) / 42))); }
+    r3ballSh(); R3Q.shadowTick(R3.pos); R3.pos.render(R3.scene, c); r3overlay(hostQ, LV.fx && LV.fx.replay ? '▶ 리플레이' : PP.banner || '', LV.fx && LV.fx.replay ? '#ffffff' : PP.bannerC);
   }
   // ---- 빙의 화면 ----
   const hostP = P && document.getElementById('r3pos');
@@ -3874,7 +3893,7 @@ document.addEventListener('pointerdown', e => {
 // 화면이 다시 그려질 때 3D 캔버스를 같은 프레임 안에 다시 붙여 깜빡임을 없앰
 new MutationObserver(() => {
   if (typeof LV === 'undefined' || !LV || typeof tab === 'undefined' || tab !== 'live') return;
-  try { if (!R3.tried && r3ready()) r3init(); if (R3.ok) { R3.force = true; r3render(); R3.force = false; } else { drawField3D(); if (LV.pos) drawPos3D(); } } catch (e) { console.error(e); }
+  try { if (!R3.tried && r3ready()) r3init(); if (R3.ok) { R3.force = true; r3render(); R3.force = false; } else { drawField3D(); if (LV.pos) posPlaying() ? drawField3D('pos3d') : drawPos3D(); } } catch (e) { console.error(e); }
 }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
 
 // ===== 연출: 충돌 효과·화면 진동·카메라 감독·리플레이 =====
@@ -5046,6 +5065,26 @@ function tick() {
   }
   LV.flash = null; LV.fx = null; LV.pitch = null; r3resetPlay(); const ev = playPA(G); LV.anim = { ev, i: 0 }; LV.bases = ev.before; LV.disp = { b: 0, s: 0 }; LV.ball = null; animStep(LV.speed === 'hl' ? 1 : sp);
 }
+// 맞는 순간부터 타구가 멈출 때까지. 타구·수비·주루가 함께 움직이고(real3d.js), 끝나면 done을 부름. 홈런은 리플레이를 한 번 더 보여 줌
+function playHit(A, sp, done) {
+  const ev = A.ev; f3start('hit', ev, 'X', sp, ev.seq.length - 1); if (ev.cm && typeof r3contactFx === 'function') r3contactFx(ev.cm.timing, ev.cm.ev); renderLive();
+  const hrReplay = ev.res === 'HR' && sp <= 2;
+  later(hrReplay ? LV.fx.dur + 250 : LV.fx.dur + 500 / sp, () => { if (LV.anim !== A) return; if (!hrReplay) return done(); const f0 = LV.fx; LV.fx = Object.assign({}, f0, { replay: true, t0: performance.now(), dur: f0.dur * 1.7 }); renderLive(); later(LV.fx.dur + 400, () => { if (LV.anim === A) done(); }); });
+}
+// 인플레이 타구에서 주자마다 어디로 뛰는지 (경기 엔진이 계산한 결과를 그대로 보여 줄 뿐 결과를 바꾸지 않음)
+//   { id, from, to(4=홈), out: 다음 베이스에서 아웃, tag: 뜬공이 잡힌 뒤에 출발 }
+function playRuns(ev) {
+  if (ev.runList) return ev.runList; const bf = ev.before, hr = ev.res === 'HR', c = ev.catchAt, L = ev.ball && ev.ball.land, air = !hr && !!(ev.outsAdded && c && ev.ball && (!L || c.t <= L.t + 1e-6)), out = [];
+  let score = ev.runs - (hr ? 1 : 0);
+  for (let i = 2; i >= 0; i--) { const id = bf[i]; if (!id) continue; const k = ev.after.indexOf(id); // 홈에 가까운 주자부터 득점
+    if (k >= 0) { if (k !== i) out.push({ id, from: i + 1, to: k + 1, tag: air }); } else if (score > 0) { score--; out.push({ id, from: i + 1, to: 4, tag: air }); } else if (!air) out.push({ id, from: i + 1, to: i + 2, out: true }); }
+  Object.defineProperty(ev, 'runList', { value: out }); return out;
+}
+// 타구 시간 t(0~1)에서 주자가 뛴 정도(0~1). 타자는 q 없이 부름. 공이 움직이는 동안 뛰고, 멈출 때쯤 도착함
+function runAt(ev, fx, t, q) {
+  const end = { HR: 0.98, '3B': 0.95, '2B': 0.88 }[ev.res] || 0.75, a = q && q.tag ? Math.min(0.9, (fx.catchT || fx.tEnd) / fx.tEnd) : 0.04, b = q && q.tag ? 1 : end;
+  return clamp((t - a) / (b - a), 0, 1);
+}
 function animStep(sp) {
   const A = LV.anim, ev = A.ev, ms = 420 / sp;
   if (A.i === 0 && !A.cmt) { A.cmt = 1; LV.cmt = cmtPre(ev, LV.G); }
@@ -5055,9 +5094,7 @@ function animStep(sp) {
     LV.pitch = t;
     if (t === 'X' && ev.ball) { // 투구 → 스윙 → 타격 순서로 이어서 보여줌
       f3start('pitch', ev, 'X', sp, A.i - 1); renderLive();
-      return later(LV.fx.dur + 20, () => { if (LV.anim !== A) return; f3start('hit', ev, 'X', sp, A.i - 1); if (ev.cm && typeof r3contactFx === 'function') r3contactFx(ev.cm.timing, ev.cm.ev); renderLive();
-        const hrReplay = ev.res === 'HR' && sp <= 2, w = LV.fx.dur + 500 / sp;
-        later(hrReplay ? LV.fx.dur + 250 : w, () => { if (LV.anim !== A) return; if (!hrReplay) return animStep(sp); const f0 = LV.fx; LV.fx = Object.assign({}, f0, { replay: true, t0: performance.now(), dur: f0.dur * 1.7 }); renderLive(); later(LV.fx.dur + 400, () => { if (LV.anim !== A) return; animStep(sp); }); }); });
+      return later(LV.fx.dur + 20, () => { if (LV.anim !== A) return; playHit(A, sp, () => animStep(sp)); });
     }
     f3start(t === 'X' ? 'hit' : 'pitch', ev, t, sp, A.i - 1); renderLive();
     if (t === 'X' && ev.spot) { requestAnimationFrame(() => requestAnimationFrame(() => { const b = document.getElementById('ballg'); if (b) { b.style.transitionDuration = (700 / sp) + 'ms'; b.style.transform = `translate(${ev.spot.x}px,${ev.spot.y}px)`; } })); return later(LV.fx && LV.fx.path ? LV.fx.dur + 500 / sp : 800 / sp, () => animStep(sp)); }
@@ -5193,7 +5230,7 @@ function canPossess() {
   const G = LV.G; return (LV.posLeft ?? POS_LIMIT) > 0 && (offT(G).ti === S.my || defT(G).ti === S.my);
 }
 function startPossess() {
-  const G = LV.G; stopTimer(); if (LV.anim) { LV.bases = LV.anim.ev.after; LV.anim = null; } LV.pitch = null; LV.flash = null; LV.disp = { b: 0, s: 0 }; LV.paused = true; LV.stop = null; LV.msg = ''; if (!LV.hlPend) hlMark('직접 뛴 장면'); LV.posLeft = (LV.posLeft ?? POS_LIMIT) - 1;
+  const G = LV.G; stopTimer(); if (LV.anim) { LV.bases = LV.anim.ev.after; LV.anim = null; } LV.pitch = null; LV.flash = null; LV.fx = null; LV.ball = null; r3resetPlay(); LV.disp = { b: 0, s: 0 }; LV.paused = true; LV.stop = null; LV.msg = ''; if (!LV.hlPend) hlMark('직접 뛴 장면'); LV.posLeft = (LV.posLeft ?? POS_LIMIT) - 1;
   const mode = offT(G).ti === S.my ? 'bat' : 'pit';
   LV.pos = { mode, b: 0, s: 0, log: [], pitches: [], seq: [], phase: mode === 'bat' ? 'ready' : 'select', sel: { type: 'FB', cx: 0, cy: 0 }, last: null, who: mode === 'bat' ? curBatter(G) : curPitcher(G), opp: mode === 'bat' ? curPitcher(G) : curBatter(G) };
   render();
@@ -5209,21 +5246,31 @@ function playBanner(r, mine) { // 결과 문구와 색 (mine: 우리 타자 입�
   return [t, (mine ? good : !good) ? '#7fe09a' : '#ffd65a'];
 }
 const rateTxt = cm => `타구속도 ${kmhOf(cm.ev)}km/h · 발사각 ${Math.round(cm.la)}° · ${cm.timing} 타이밍`;
-function posEnd(pa) {
-  const G = LV.G, P = LV.pos; LV.pos = null; cancelAnimationFrame(P.raf || 0);
+function posEnd(pa) { const ev = posCommit(pa); LV.pos = null; LV.anim = { ev, i: 0 }; LV.bases = ev.before; LV.disp = { b: 0, s: 0 }; LV.paused = false; animStep(1); }
+// 맞힌 공: 결과를 바로 경기에 반영하고, 같은 화면에서 타구·수비·주루를 함께 보여 준 뒤 이어서 진행 (투구를 다시 보여 주지 않음)
+const POS_SWING_MS = 260; // 스윙을 보여 준 뒤 중계 시점으로 바꾸는 시간
+function posPlay(pa, txt, banner, col) {
+  const P = LV.pos, ev = posCommit(pa), A = { ev, i: ev.seq.length, cmt: 1 }; r3resetPlay(); LV.flash = null; LV.pitch = 'X'; LV.bases = ev.before; LV.anim = A; LV.disp = { b: P.b, s: P.s }; LV.cmt = null;
+  const L = ev.ball && ev.ball.land, play1st = ev.outsAdded > 0 && !!L && !!ev.catchAt && ev.catchAt.t > L.t; // 땅볼 아웃
+  P.phase = 'play'; P.playT = performance.now() + POS_SWING_MS; P.banner = ''; P.msg = '쳤습니다! 타구를 지켜보세요.'; P.fx = null; P.hitFx = hitFxOf(ev.ball);
+  playHit(A, 1, () => { LV.pos = null; LV.paused = false; animStep(1); }); P.hitFx.dur = LV.fx.dur; P.hitFx.t0 = LV.fx.t0;
+  setTimeout(() => { if (!LV || LV.pos !== P) return; P.banner = banner; P.bannerC = col; P.msg = txt; P.log.unshift(P.logTxt + txt); render(); }, LV.fx.dur * (ev.res === 'HR' ? 0.6 : Math.max(play1st ? 0.72 : 0, Math.min(0.96, LV.fx.catchT / LV.fx.tEnd))) + 60); // 잡히거나, 땅볼이면 1루에서 승부가 나거나, 담장을 넘은 뒤에 결과를 알려 줌
+}
+function posCommit(pa) {
+  const G = LV.G, P = LV.pos; cancelAnimationFrame(P.raf || 0);
   const ev = playPA(G, pa); ev.txt = `[빙의] ${ev.txt}`;
   const last = pa.pitches[pa.pitches.length - 1]; ev.pitches = [last]; ev.seq = [pa.type === 'IP' ? 'X' : pa.type === 'K' ? 'S' : 'B'];
   const r = ev.res, mine = P.mode === 'bat'; achPoss(ev, mine);
   if (mine && ['HR', '2B', '3B'].includes(r) || !mine && r === 'K') snsPost('possess', 1, { name: P.who.name, about: P.who.name }, 2);
   else if (mine && r === 'K' || !mine && r === 'HR') snsPost('possess', -1, { name: P.who.name, about: P.who.name }, 1);
-  LV.anim = { ev, i: 0 }; LV.bases = ev.before; LV.disp = { b: 0, s: 0 }; LV.paused = false; animStep(1);
+  return ev;
 }
 function posCount(kind) { const P = LV.pos; if (kind === 'B') P.b++; else if (kind === 'S') P.s++; else if (kind === 'F' && P.s < 2) P.s++; if (P.s >= 3) return 'K'; if (P.b >= 4) return 'BB'; return null; }
 // 한 구의 결과를 반영 (call: 'B' 볼 / 'S' 스트라이크 / 'F' 파울 / 'IP' 인플레이). 타석이 끝나면 pa를 만들어 posEnd로 넘김
 function posPitchDone(pt, call, txt, play, fl, cm) {
   const P = LV.pos, mine = P.mode === 'bat'; pt.call = call === 'S' && pt.swing ? 'W' : call; if (call !== 'IP') sfxPossess(call, pt, null, null, null, mine, 0); P.pitches.push(pt); P.seq.push(call === 'IP' ? 'X' : call);
   let end = null, banner = '', col = '#ffd65a';
-  if (call === 'IP') { [banner, col] = playBanner(play, mine); P.fx = null; P.hitFx = hitFxOf(fl); if (cm && typeof r3contactFx === 'function') r3contactFx(cm.timing, cm.ev); sfxPossess('IP', pt, play, fl, cm, mine, P.hitFx.dur); end = { type: 'IP', play, cm }; txt += ` · ${rateTxt(cm)} · ${mOf(fl.dist)}m`; }
+  if (call === 'IP') { [banner, col] = playBanner(play, mine); P.logTxt = `${PITCHES[pt.t].n} ${pt.kmh}km · `; return posPlay({ pitches: P.pitches, seq: P.seq, type: 'IP', play, cm }, `${txt ? txt + ' · ' : ''}${banner} · ${rateTxt(cm)} · ${mOf(fl.dist)}m`, banner, col); }
   else {
     if (call === 'F' && fl) { P.fx = null; P.hitFx = hitFxOf(fl); }
     const e = posCount(call); if (e === 'K') { end = { type: 'K', swinging: !!pt.swing, looking: !pt.swing }; banner = '삼진!'; col = mine ? '#ffd65a' : '#7fe09a'; }
@@ -5325,15 +5372,15 @@ function posView() {
   if (P.mode === 'bat') {
     const pt = P.pitch;
     return `<div class="possess">${head}
-      <div class="r3host" id="r3pos"><div class="r3ov"></div>${posInfo(P)}<canvas id="pos3d" class="pos3d" width="640" height="460" role="img" aria-label="포수 뒤에서 본 투수와 스트라이크 존"></canvas></div>
+      <div class="r3host" id="r3pos"><div class="r3ov"></div>${P.phase === 'play' ? '' : posInfo(P)}<canvas id="pos3d" class="pos3d" width="640" height="460" role="img" aria-label="포수 뒤에서 본 투수와 스트라이크 존"></canvas></div>
       ${P.msg ? `<p class="pmsg">${esc(P.msg)}</p>` : ''}
       ${P.phase === 'ready' ? '<button class="go" data-pos="pitch">투구 받기</button>' : P.phase === 'pitch' ? '<button class="go swing" data-pos="swing">스윙! (스페이스바)</button>' : ''}
-      <p class="muted">공이 흰 테두리 존에 들어오는 순간 스윙하세요. 볼은 참으면 됩니다. 컨택 ${me.a.con} · 파워 ${me.a.pow}가 높을수록 타이밍 여유와 장타가 늘어납니다.</p>${log}</div>`;
+      ${P.phase === 'play' ? '' : `<p class="muted">공이 흰 테두리 존에 들어오는 순간 스윙하세요. 볼은 참으면 됩니다. 컨택 ${me.a.con} · 파워 ${me.a.pow}가 높을수록 타이밍 여유와 장타가 늘어납니다.</p>`}${log}</div>`;
   }
   const cells = []; for (let cy = -2; cy <= 2; cy++) for (let cx = -2; cx <= 2; cx++) { const inZ = Math.abs(cx) <= 1 && Math.abs(cy) <= 1; cells.push(`<button class="cell ${inZ ? 'in' : 'outc'} ${P.sel.cx === cx && P.sel.cy === cy ? 'on' : ''}" data-cell="${cx},${cy}" ${P.phase !== 'select' ? 'disabled' : ''} aria-label="코스 ${cx},${cy}"></button>`); }
   return `<div class="possess">${head}
     <div class="row">${pitcherProfile(me).ars.map(a => [a.t, PITCHES[a.t]]).map(([k, v]) => `<button class="sm ${P.sel.type === k ? '' : 'ghost'}" data-ptype="${k}" ${P.phase !== 'select' ? 'disabled' : ''}>${v.n}</button>`).join('')}</div>
-    <div class="r3host" id="r3pos"><div class="r3ov"></div>${posInfo(P)}<canvas id="pos3d" class="pos3d ${P.phase === 'select' ? 'pick' : ''}" width="640" height="460" role="img" aria-label="투수 뒤에서 본 타자와 코스판. 칸을 눌러 코스를 고르세요"></canvas></div>
+    <div class="r3host" id="r3pos"><div class="r3ov"></div>${P.phase === 'play' ? '' : posInfo(P)}<canvas id="pos3d" class="pos3d ${P.phase === 'select' ? 'pick' : ''}" width="640" height="460" role="img" aria-label="투수 뒤에서 본 타자와 코스판. 칸을 눌러 코스를 고르세요"></canvas></div>
     <details class="cellpick"><summary>코스 버튼으로 고르기</summary><div class="grid5">${cells.join('')}</div></details>
     ${P.phase === 'meter' ? '<div class="meter"><i class="sweet"></i><i id="needle" class="needle"></i></div>' : ''}
     ${P.msg ? `<p class="pmsg">${esc(P.msg)}</p>` : ''}
@@ -5588,14 +5635,20 @@ function pre() {
   <button class="go" data-act="open">개막전 시작</button></section>
   <section class="card"><h2>시즌 예상 순위</h2>${projTable(projectSeason())}</section>`;
 }
-function season() {
-  const lm = S.lastMonth && S.month > 4 ? S.lastMonth : null;
+function season() { // 모든 달이 같은 구성: 이번 달 하이라이트가 먼저, 이미 끝난 지난달 결과는 순위 아래
+  const lm = S.lastMonth && S.month > 4 ? S.lastMonth : null, hl = monthHighlight(), g = myGamesThisMonth(), left = g.filter(x => !x[3]).length, me = S.st[S.my], wlt = r => `${r.w}승 ${r.l}패${r.t ? ` ${r.t}무` : ''}`;
+  const now = { w: 0, l: 0, t: 0 }; for (const x of g) if (x[3]) { const d = (x[3][0] - x[3][1]) * (x[0] === S.my ? 1 : -1); d > 0 ? now.w++ : d < 0 ? now.l++ : now.t++; }
+  let box = '';
+  if (hl && hl[3]) { const home = hl[0] === S.my, my = hl[3][home ? 0 : 1], op = hl[3][home ? 1 : 0];
+    box = `<div class="watch"><div><b>이달의 하이라이트 경기 종료: ${home ? 'vs' : '@'} ${tn(home ? hl[1] : hl[0])} ${my}:${op} ${my > op ? '승리' : my < op ? '패배' : '무승부'}</b><small>${S.month}월 현재 ${wlt(now)} · 시즌 ${wlt(me)} (순위에 반영됨) · 남은 ${left}경기는 월 진행 때 자동으로 치릅니다</small></div></div>`;
+  } else if (hl) box = `<div class="watch"><div><b>이달의 하이라이트: ${hl[0] === S.my ? 'vs' : '@'} ${tn(hl[0] === S.my ? hl[1] : hl[0])}</b><small>${highlightWhy(hl)} · 이 경기만 직접 진행하고, 이번 달 나머지 ${g.length - 1}경기는 자동으로 치릅니다</small></div><button class="go" data-act="watch">${LV ? '중계로 돌아가기' : '하이라이트 경기 보기'}</button></div>`;
   return `<section class="card"><h2>${S.month}월 경기를 앞두고 있습니다</h2>
-  ${lm ? `<div class="kpis"><div><small>${lm.m}월 성적</small><b>${lm.w}승 ${lm.l}패</b></div><div><small>관중 점유율</small><b>${lm.occ}%</b></div><div><small>입장 수입</small><b>${won(lm.gate)}</b></div><div><small>팬심</small><b>${Math.round(S.mood)}</b></div></div>
-  <div class="games">${S.recent.map(g => `<span class="${g.my > g.op ? 'w' : 'l'}">${g.home ? 'vs' : '@'} ${esc(S.teams[g.opp].city)} ${g.my}:${g.op}</span>`).join('')}</div>` : '<p>정규시즌 144경기를 한 달씩 진행합니다. 매달 시작 전에 1군과 퓨처스 사이에서 선수를 바꿀 수 있습니다.</p>'}
-  ${(() => { const hl = monthHighlight(), g = myGamesThisMonth(), n = g.filter(x => !x[3]).length; if (!hl) return ''; if (hl[3]) return `<div class="watch"><div><b>이달의 하이라이트 경기 종료</b><small>${highlightWhy(hl)} · 결과 ${hl[3][0]}:${hl[3][1]} · 남은 ${n}경기는 월 진행 때 자동으로 치릅니다</small></div></div>`; return `<div class="watch"><div><b>이달의 하이라이트: ${hl[0] === S.my ? 'vs' : '@'} ${tn(hl[0] === S.my ? hl[1] : hl[0])}</b><small>${highlightWhy(hl)} · 이 경기만 직접 진행하고, 이번 달 나머지 ${g.length - 1}경기는 자동으로 치릅니다</small></div><button class="go" data-act="watch">${LV ? '중계로 돌아가기' : '하이라이트 경기 보기'}</button></div>`; })()}
-  <button class="go" data-act="month">${S.month}월 남은 경기 진행</button></section>
-  <section class="card"><h2>순위</h2>${S.projFinal ? `<p class="muted">개막 전 예상: ${S.projFinal.find(x => x.i === S.my).rank}위 (${S.projFinal.find(x => x.i === S.my).w}승)</p>` : ''}${mini(S.st, 10)}</section>${rvVsCard()}${newsList(6)}`;
+  <p>정규시즌 144경기를 한 달씩 진행합니다. 매달 시작 전에 1군과 퓨처스 사이에서 선수를 바꿀 수 있습니다.</p>
+  ${box}
+  <button class="go" data-act="month">${S.month}월 남은 경기 진행</button>${hl && !hl[3] ? '<p class="muted">하이라이트를 보지 않고 누르면 그 경기도 자동으로 치릅니다.</p>' : ''}</section>
+  <section class="card"><h2>순위</h2>${S.projFinal ? `<p class="muted">개막 전 예상: ${S.projFinal.find(x => x.i === S.my).rank}위 (${S.projFinal.find(x => x.i === S.my).w}승)</p>` : ''}${mini(S.st, 10)}</section>${rvVsCard()}${lm ? `<section class="card lastm"><h2>지난달(${lm.m}월) 결과</h2>
+  <div class="kpis"><div><small>${lm.m}월 성적</small><b>${lm.w}승 ${lm.l}패</b></div><div><small>관중 점유율</small><b>${lm.occ}%</b></div><div><small>입장 수입</small><b>${won(lm.gate)}</b></div><div><small>팬심</small><b>${Math.round(S.mood)}</b></div></div>
+  <div class="games">${S.recent.map(g => `<span class="${g.my > g.op ? 'w' : 'l'}">${g.home ? 'vs' : '@'} ${esc(S.teams[g.opp].city)} ${g.my}:${g.op}</span>`).join('')}</div></section>` : ''}${newsList(6)}`;
 }
 function awardsCard() {
   if (!S.awards) return '';
