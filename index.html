@@ -389,6 +389,8 @@ const BAL = {
     // 라이벌 도전 점수: 그해 로스터로 들어온 라이벌이 0·1·2팀인 시즌을 8시즌 내내 치렀을 때 더하는 점수. 일부 시즌만 치르면 그만큼만 받음
     rivalBonus: [0, 2, 5]
   },
+  // 빙의 타격(직접 치기): '정확' 판정 범위. 공이 맞는 전체 범위(W)에 대한 비율이며, AI끼리의 타격은 0.2 그대로입니다
+  possess: { exact: 0.34 },
   // 라이벌 구단의 강함 표시: 남은 연차 중 가장 강한 해의 전력이 기본 제공 구단 10개의 같은 연차 평균보다 이만큼 높으면. +5인 구단은 자동 플레이에서 매년 거의 1위였음
   rivalTier: { strong: 3, extreme: 5 }
 };
@@ -434,13 +436,14 @@ const ACH_FIELDS = {
 
 const ACHIEVEMENTS = [
   // ---- 타격 ----
+  // 이름의 숫자(hr_king_65 등)는 처음 기준입니다. 이미 달성한 기록을 지키려고 id는 바꾸지 않습니다
   { id: 'hr_king_40', name: '홈런왕의 길', desc: '우리 선수 한 명이 한 시즌에 홈런 40개를 친다.', cat: '타격', rarity: 'common', mode: 'sim', on: 'season', where: [['topHR', '>=', 40]], goal: 1, reward: { cash: 0.2 } },
   { id: 'hr_king_50', name: '50홈런 클럽', desc: '우리 선수 한 명이 한 시즌에 홈런 50개를 친다.', cat: '타격', rarity: 'uncommon', mode: 'sim', on: 'season', where: [['topHR', '>=', 50]], goal: 1, reward: { cash: 0.3 } },
-  { id: 'hr_king_70', name: '70홈런의 전설', desc: '우리 선수 한 명이 한 시즌에 홈런 70개를 친다.', cat: '타격', rarity: 'epic', mode: 'sim', on: 'season', where: [['topHR', '>=', 70]], goal: 1, reward: { cash: 1, fame: 1 } },
-  { id: 'hr_king_65', name: '담장 파괴자', desc: '우리 선수 한 명이 한 시즌에 홈런 65개를 친다.', cat: '타격', rarity: 'rare', mode: 'sim', on: 'season', where: [['topHR', '>=', 65]], goal: 1, reward: { cash: 0.5, fame: 1 } },
-  { id: 'hr_king_75', name: '전설의 홈런왕', desc: '우리 선수 한 명이 한 시즌에 홈런 75개를 친다.', cat: '타격', rarity: 'legendary', mode: 'sim', on: 'season', where: [['topHR', '>=', 75]], goal: 1, reward: { cash: 1.5, fame: 2 } },
+  { id: 'hr_king_70', name: '60홈런의 전설', desc: '우리 선수 한 명이 한 시즌에 홈런 60개를 친다.', cat: '타격', rarity: 'epic', mode: 'sim', on: 'season', where: [['topHR', '>=', 60]], goal: 1, reward: { cash: 1, fame: 1 } },
+  { id: 'hr_king_65', name: '담장 파괴자', desc: '우리 선수 한 명이 한 시즌에 홈런 55개를 친다.', cat: '타격', rarity: 'rare', mode: 'sim', on: 'season', where: [['topHR', '>=', 55]], goal: 1, reward: { cash: 0.5, fame: 1 } },
+  { id: 'hr_king_75', name: '전설의 홈런왕', desc: '우리 선수 한 명이 한 시즌에 홈런 65개를 친다.', cat: '타격', rarity: 'legendary', mode: 'sim', on: 'season', where: [['topHR', '>=', 65]], goal: 1, reward: { cash: 1.5, fame: 2 } },
   { id: 'avg_350', name: '정교한 방망이', desc: '우리 선수 한 명이 규정타석을 채우고 타율 .350 이상을 기록한다.', cat: '타격', rarity: 'uncommon', mode: 'sim', on: 'season', where: [['topAvg', '>=', 350]], goal: 1, reward: { cash: 0.3 } },
-  { id: 'avg_390', name: '3할 9푼의 벽', desc: '우리 선수 한 명이 규정타석을 채우고 타율 .390 이상을 기록한다.', cat: '타격', rarity: 'epic', mode: 'sim', on: 'season', where: [['topAvg', '>=', 390]], goal: 1, reward: { cash: 1, fame: 1 } },
+  { id: 'avg_390', name: '3할 8푼의 벽', desc: '우리 선수 한 명이 규정타석을 채우고 타율 .380 이상을 기록한다.', cat: '타격', rarity: 'epic', mode: 'sim', on: 'season', where: [['topAvg', '>=', 380]], goal: 1, reward: { cash: 1, fame: 1 } },
   { id: 'avg_400', name: '4할 타자', desc: '우리 선수 한 명이 규정타석을 채우고 타율 .400 이상을 기록한다.', cat: '타격', rarity: 'legendary', mode: 'sim', on: 'season', where: [['topAvg', '>=', 400]], goal: 1, reward: { cash: 1.5, fame: 2 } },
   { id: 'multi_hr_3', name: '해트트릭', desc: '타자 한 명이 한 경기에 홈런 3개를 친다.', cat: '타격', rarity: 'uncommon', mode: 'sim', on: 'game', where: [['maxHR', '>=', 3]], goal: 1, reward: { cash: 0.3 } },
   { id: 'multi_hr_4', name: '하늘을 가른 네 번', desc: '타자 한 명이 한 경기에 홈런 4개를 친다.', cat: '타격', rarity: 'epic', mode: 'sim', on: 'game', where: [['maxHR', '>=', 4]], goal: 1, reward: { cash: 1, fame: 2 } },
@@ -461,8 +464,8 @@ const ACHIEVEMENTS = [
   { id: 'wins_18', name: '에이스의 증명', desc: '우리 투수 한 명이 한 시즌에 18승을 거둔다.', cat: '투구', rarity: 'legendary', mode: 'sim', on: 'season', where: [['topW', '>=', 18]], goal: 1, reward: { cash: 1.5, fame: 1 } },
   { id: 'wins_20', name: '20승 투수', desc: '우리 투수 한 명이 한 시즌에 20승을 거둔다.', cat: '투구', rarity: 'mythic', mode: 'sim', on: 'season', where: [['topW', '>=', 20]], goal: 1, reward: { cash: 3, fame: 2 } },
   { id: 'closer_10', name: '뒷문 지킴이', desc: '우리 투수 한 명이 한 시즌에 10세이브를 올린다.', cat: '투구', rarity: 'common', mode: 'sim', on: 'season', where: [['topSV', '>=', 10]], goal: 1, reward: { cash: 0.2 } },
-  { id: 'closer_13', name: '마무리의 품격', desc: '우리 투수 한 명이 한 시즌에 13세이브를 올린다.', cat: '투구', rarity: 'epic', mode: 'sim', on: 'season', where: [['topSV', '>=', 13]], goal: 1, reward: { cash: 1, fame: 1 } },
-  { id: 'shutout_15', name: '철벽 마운드', desc: '완봉승(상대 무득점)을 통산 15번 거둔다.', cat: '투구', rarity: 'rare', mode: 'sim', on: 'game', where: [['won', '==', 1], ['shutout', '==', 1]], goal: 15, reward: { cash: 0.5 } },
+  { id: 'closer_13', name: '마무리의 품격', desc: '우리 투수 한 명이 한 시즌에 15세이브를 올린다.', cat: '투구', rarity: 'epic', mode: 'sim', on: 'season', where: [['topSV', '>=', 15]], goal: 1, reward: { cash: 1, fame: 1 } },
+  { id: 'shutout_15', name: '철벽 마운드', desc: '완봉승(상대 무득점)을 통산 35번 거둔다.', cat: '투구', rarity: 'rare', mode: 'sim', on: 'game', where: [['won', '==', 1], ['shutout', '==', 1]], goal: 35, reward: { cash: 0.5 } },
   { id: 'poss_k', name: '내 공을 쳐 봐', desc: '빙의 투구로 삼진을 잡는다.', cat: '투구', rarity: 'common', mode: 'direct', on: 'poss', where: [['mode', '==', 'pit'], ['k', '==', 1]], goal: 1, reward: { cash: 0.2 } },
   { id: 'poss_k_20', name: '직접 던진 삼진 20개', desc: '빙의 투구로 삼진을 통산 20개 잡는다.', cat: '투구', rarity: 'rare', mode: 'direct', on: 'poss', where: [['mode', '==', 'pit'], ['k', '==', 1]], goal: 20, reward: { cash: 0.5 } },
   { id: 'poss_dp', name: '손수 만든 병살', desc: '빙의 투구로 병살타를 유도한다.', cat: '투구', rarity: 'rare', mode: 'direct', on: 'poss', where: [['mode', '==', 'pit'], ['dp', '==', 1]], goal: 1, reward: { cash: 0.5 } },
@@ -936,6 +939,7 @@ function startSeason() {
   S.sched = buildSchedule(16); S.fsched = buildSchedule(CFG.futPairGames);
   for (const p of Object.values(S.pl)) { p.gs = null; p.gf = null; } S.st = blankSt(); S.fst = blankSt(); S.glog = null; S.gate = 0; S.month = 4; S.phase = 'season';
   S.teams.forEach((_, i) => normalize(i));
+  S.env = { y: S.year, v: leagueEnv(S.teams.map((_, ti) => teamPack(ti, 1)), S.pl) }; // 올해 리그 수준 (gamecore.js)
   S.projFinal = projectSeason(); // 로스터 정리 뒤의 전력으로 예상
   rvLogSeason(); // 내 구단의 올해 개막 로스터 기록 (라이벌 구단 기능용)
 }
@@ -948,11 +952,12 @@ function monthJobs() { // 이번 달에 자동으로 치를 경기 (직접 중�
   S.fsched.forEach((g, i) => { if (g[2] === k && !g[3]) jobs.push({ lv: 2, idx: i, h: g[0], a: g[1] }); });
   return jobs;
 }
+const seasonEnv = () => S.env && S.env.y === S.year && Array.isArray(S.env.v) && S.env.v.length === 6 && S.env.v.every(x => Number.isFinite(x) && Math.abs(x) < 40) ? S.env.v : null;
 function simSnapshot(jobs) { // 계산에 필요한 최소 데이터만 복사 (워커로 보내도 되는 순수 데이터)
   const packs = {}, pl = {}, put = id => { if (pl[id]) return; const p = S.pl[id]; pl[id] = { id: p.id, name: p.name, a: Object.assign({}, p.a), trait: p.trait, fat: p.fat || 0, cnd: p.cnd || 0, pos: p.pos }; };
   for (const lv of new Set(jobs.map(j => j.lv))) packs[lv] = S.teams.map((_, ti) => { const pk = teamPack(ti, lv); pk.bench = []; [...pk.order, ...pk.sp, ...pk.rp].forEach(put); return pk; });
   const rot = {}; S.rot = S.rot || {}; for (let ti = 0; ti < 10; ti++) { rot[ti] = S.rot[ti] || 0; rot[100 + ti] = S.rot[100 + ti] || 0; }
-  return { seed: S.simSeed, year: S.year, month: S.month, pl, packs, park: S.teams.map(t => t.park), rot };
+  return { seed: S.simSeed, year: S.year, month: S.month, pl, packs, park: S.teams.map(t => t.park), env: seasonEnv(), rot };
 }
 function commitBatch(res) { // 계산이 모두 끝난 뒤 한 번에 반영 (중간에 취소하면 아무것도 바뀌지 않음)
   for (const r of res.recs) commitGame(r);
@@ -1009,7 +1014,7 @@ function series(hi, lo, need, hiStart) { // 포스트시즌도 정규시즌과 �
     const homeHi = !!PS_HOME[need][games.length], hpk = homeHi ? hp : lp, apk = homeHi ? lp : hp, g = games.length + w * 7 + l * 31;
     [hp, lp].forEach(p => { p.pit = rotPit(p, (S.rot[p.ti] || 0)); S.rot[p.ti] = ((S.rot[p.ti] || 0) + 1) % 5; });
     const seed = hashSeed(S.simSeed, S.year, 99, hi * 10 + lo, games.length + (hiStart || 0) * 17 + g), park = S.teams[hpk.ti].park;
-    const rec = simGameFast({ pl, hp: Object.assign({}, hpk), ap: Object.assign({}, apk), seed, post: true, noTie: true, lv: 1, park: park ? { lhr: Math.log(park.hr), lhit: Math.log(park.hit) } : null });
+    const rec = simGameFast({ pl, hp: Object.assign({}, hpk), ap: Object.assign({}, apk), seed, post: true, noTie: true, env: seasonEnv(), lv: 1, park: park ? { lhr: Math.log(park.hr), lhit: Math.log(park.hit) } : null });
     const hs = homeHi ? rec.hs : rec.as, ls = homeHi ? rec.as : rec.hs; games.push([hs, ls]); hs > ls ? w++ : l++;
   }
   return { hi, lo, w, l, win: w >= need ? hi : lo, games };
@@ -2187,6 +2192,18 @@ const pLimit = (p, starter) => starter ? 75 + (p.a.sta - 50) * 1.2 : 18 + (p.a.s
 // 투수 피로: 이번 경기 투구 수 + 지난 등판의 잔여 피로(p.fat)
 function pitchFatigue(G, p, n = 0) { const d = defT(G), lim = pLimit(p, d.starter); return clamp((d.pc + n + (p.fat || 0) * 0.3 - lim * 0.62) / (lim * 0.75), 0, 1); }
 
+// ---- 리그 수준 보정 ----
+// 해가 갈수록 리그 전체 선수의 능력치가 오르면 홈런·타율이 함께 부풀어 오릅니다. 실제 리그처럼 기록은 "그해 리그 평균과의 차이"로 나오게 합니다.
+// env = 개막 때 잰 [컨택, 파워, 선구, 구위, 제구, 변화]의 리그 평균 − 기준값(ENV_BASE). 경기 계산에서만 빼고 선수의 능력치·OVR은 그대로 둡니다.
+// 모든 팀에 똑같이 적용되므로 팀 사이의 유불리는 바뀌지 않습니다. env가 없으면(예전 저장의 진행 중인 시즌) 보정하지 않습니다.
+const ENV_BASE = [60.987, 59.819, 60.248, 61.287, 62.142, 60.779]; // 자동 경기 확률 모형을 만든 리그의 평균 (simdata.js의 mean)
+const ENV_BAT = ['con', 'pow', 'eye'], ENV_PIT = ['stu', 'ctl', 'brk'];
+function leagueEnv(packs, pl) { // 팀별 라인업·투수진 평균(makeSide의 tm)의 리그 평균
+  const tms = packs.map(pk => makeSide(pk, pl).tm); return [0, 1, 2, 4, 5, 6].map((j, i) => +(tms.reduce((s, t) => s + t[j], 0) / tms.length - ENV_BASE[i]).toFixed(2));
+}
+const envShift = (p, env, ks, at) => { const a = Object.assign({}, p.a); ks.forEach((k, i) => { a[k] -= env[at + i]; }); return Object.assign({}, p, { a }); };
+const envBat = (G, b) => G.env ? envShift(b, G.env, ENV_BAT, 0) : b, envPit = (G, p) => G.env ? envShift(p, G.env, ENV_PIT, 3) : p; // 투구 단위 물리에 넘길 선수(사본)
+
 // ---- 경기 상태 ----
 // 기록 항목 순서(경기 요약 배열·시즌 누적·저장 데이터가 모두 이 순서를 씁니다). sh=희생번트, sf=희생플라이
 const BAT_F = ['pa', 'ab', 'r', 'h', 'd2', 'd3', 'hr', 'rbi', 'bb', 'hbp', 'k', 'sf', 'sh', 'sb', 'cs', 'gdp'];
@@ -2209,7 +2226,7 @@ function makeSide(pk, pl) {
 function newGameState(hp, ap, pl, opt = {}) {
   const G = { pl, h: makeSide(hp, pl), a: makeSide(ap, pl), inn: 1, top: true, outs: 0, b: 0, s: 0, bases: [null, null, null], log: [], over: false, entry: null,
     cheer: 0, cheerUsed: false, plays: [], key: false, resp: {}, lead: { h: null, a: null }, fast: !!opt.fast, maxInn: opt.maxInn || MAX_INN,
-    myTi: opt.myTi, manage: false, bonus: {}, pk: { h: hp, a: ap }, post: !!opt.post, park: opt.park || null, viol: 0 };
+    myTi: opt.myTi, manage: false, bonus: {}, pk: { h: hp, a: ap }, post: !!opt.post, park: opt.park || null, env: opt.env || null, viol: 0 };
   G.bonus[hp.ti] = (hp.bonus || 0) + 0.3; G.bonus[ap.ti] = ap.bonus || 0; // 홈 어드밴티지 +0.3
   G.h.line = []; G.a.line = [0];
   return G;
@@ -2394,6 +2411,7 @@ function simPAFast(G, rng) {
   // 물리 중계에서는 팀 보너스·컨디션(bb)이 컨택·파워·선구에 모두 더해집니다. kb/kp: 팀 평균 차이의 추가 반영(보정 절차 참고)
   F[0] = b.a.con + bb + kb * (tb[0] - M0[0]); F[1] = b.a.pow + bb + kb * (tb[1] - M0[1]); F[2] = b.a.eye + bb + kb * (tb[2] - M0[2]); F[3] = b.a.spd + kb * (tb[3] - M0[3]);
   F[4] = p.a.stu + kp * (tp[4] - M0[4]); F[5] = p.a.ctl + pb + kp * (tp[5] - M0[5]); F[6] = p.a.brk + kp * (tp[6] - M0[6]); F[7] = d.dAvg; F[8] = pitchFatigue(G, p, 0);
+  const e = G.env; if (e) { F[0] -= SIM_KB * e[0]; F[1] -= SIM_KB * e[1]; F[2] -= SIM_KB * e[2]; F[4] -= SIM_KP * e[3]; F[5] -= SIM_KP * e[4]; F[6] -= SIM_KP * e[5]; } // 리그 수준 보정(개인과 팀 평균에서 모두 뺌)
   const W = SIMM.W, mean = SIMM.mean, sd = SIMM.sd, LIM = SIMM.LIM, Z = SIM_Z, X = SIM_X; let mx = -1e9;
   for (let j = 0; j < SIM_D0; j++) { const z = (F[j] - mean[j]) / sd[j]; X[j] = z > LIM ? LIM : z < -LIM ? -LIM : z; } // 학습 범위를 벗어난 극단값은 잘라 줌
   for (let q = 0; q < SIM_SQ.length; q++) X[SIM_D0 + q] = X[SIM_SQ[q]] * X[SIM_SQ[q]];
@@ -2417,7 +2435,7 @@ function simSteal(G, rng) {
 // 한 경기 (spec: { pl, hp, ap, seed, park, post, noTie, lv })
 function simGameFast(spec) {
   const rng = simRand(spec.seed);
-  const G = newGameState(spec.hp, spec.ap, spec.pl, { fast: true, park: spec.park, post: spec.post, maxInn: spec.noTie ? 15 : MAX_INN });
+  const G = newGameState(spec.hp, spec.ap, spec.pl, { fast: true, park: spec.park, post: spec.post, env: spec.env, maxInn: spec.noTie ? 15 : MAX_INN });
   let guard = 0;
   while (!G.over && guard++ < 800) {
     const st = simSteal(G, rng); if (st === 2) continue;
@@ -2439,7 +2457,7 @@ function simBatchRun(snap, st, jobs, i0, i1) {
     const j = jobs[i], hk = j.lv === 1 ? j.h : 100 + j.h, ak = j.lv === 1 ? j.a : 100 + j.a, hp = Object.assign({}, snap.packs[j.lv][j.h]), ap = Object.assign({}, snap.packs[j.lv][j.a]);
     for (const [pk, key] of [[hp, hk], [ap, ak]]) { const r = st.rot[key] || 0; pk.pit = pk.sp.length ? pk.sp[r % pk.sp.length] : pk.rp[0]; st.rot[key] = (r + 1) % 5; }
     const seed = hashSeed(snap.seed, snap.year, snap.month, j.lv, j.idx), pkk = snap.park[j.h];
-    const rec = simGameFast({ pl: st.pl, hp, ap, seed, park: pkk ? { lhr: Math.log(pkk.hr), lhit: Math.log(pkk.hit) } : null, lv: j.lv });
+    const rec = simGameFast({ pl: st.pl, hp, ap, seed, park: pkk ? { lhr: Math.log(pkk.hr), lhit: Math.log(pkk.hit) } : null, env: snap.env, lv: j.lv });
     rec.idx = j.idx; postGame(st.pl, [hp, ap], rec, simRand(seed ^ 0x51ed)); st.recs.push(rec); st.done = i + 1;
   }
   return st.done;
@@ -2468,7 +2486,7 @@ function rotPit(pk, r) { return pk.sp.length ? pk.sp[r % pk.sp.length] : pk.rp[0
 function newLive(h, a, entry) {
   S.rot = S.rot || {};
   const hp = teamPack(h, 1), ap = teamPack(a, 1); hp.pit = rotPit(hp, S.rot[h] || 0); ap.pit = rotPit(ap, S.rot[a] || 0);
-  const G = newGameState(hp, ap, S.pl, { myTi: S.my }); G.entry = entry;
+  const G = newGameState(hp, ap, S.pl, { myTi: S.my, env: seasonEnv() }); G.entry = entry;
   [h, a].forEach(t => S.rot[t] = ((S.rot[t] || 0) + 1) % 5);
   return G;
 }
@@ -2730,6 +2748,13 @@ function batterSwings(b, pt, bal, str, bb = 0) {
 // ---------- 컨택 판정 ----------
 // dt: 공이 도착한 시각 대비 스윙 시각(ms). 음수 = 빠름, 양수 = 늦음.
 function contactWindow(b, pt, bb = 0) { return (118 + (b.a.con + bb - AVG) * 1.4) * clamp(Math.pow(145 / pt.kmh, 0.8), 0.85, 1.2); }
+// 직접 칠 때의 타이밍 보정: 넓힌 '정확' 범위(BAL.possess.exact) 안의 오차를 원래 정확 범위로 줄여서 넘김.
+// 범위 끝에서 끊김이 없고, 헛스윙이 되는 바깥 경계(W)는 그대로입니다. 난수를 쓰지 않습니다.
+const TIMING_EXACT = 0.2;
+function possessTiming(dt, W) {
+  const k = Math.abs(dt) / W, z = BAL.possess.exact; if (k >= 1) return dt;
+  return Math.sign(dt) * W * (k <= z ? k * TIMING_EXACT / z : TIMING_EXACT + (k - z) * (1 - TIMING_EXACT) / (1 - z));
+}
 const BAT_R = 0.62; // 배트 중심이 공 중심에서 이 거리(존 단위, 1 = 존 가장자리) 안이어야 맞는다
 // 스윙의 위치 오차(존 단위): 컨택이 좋을수록, 공이 느리고 덜 휠수록 작다. 존 밖 공일수록 커진다.
 function batError(b, pt, bb = 0, protect = false) {
@@ -2740,7 +2765,7 @@ function batError(b, pt, bb = 0, protect = false) {
 function contactModel(b, pitcher, pt, dt, bb = 0, pb = 0, err = null, protect = false) {
   const con = b.a.con + bb, pow = b.a.pow + bb, W = contactWindow(b, pt, bb), e = err || batError(b, pt, bb, protect);
   if (!err) { const k = 0.45 + 0.55 * clamp(Math.abs(dt) / (0.6 * W), 0, 1); e[0] *= k; e[1] *= k; } // 타이밍이 정확하면 공을 끝까지 보고 맞힐 수 있다
-  const timing = Math.abs(dt) < W * 0.2 ? '정확' : dt < 0 ? '빠름' : '늦음';
+  const timing = Math.abs(dt) < W * TIMING_EXACT ? '정확' : dt < 0 ? '빠름' : '늦음';
   const d = Math.hypot(e[0], e[1]);                       // 배트 중심과 공 중심의 거리
   const qt = Math.max(0, 1 - Math.pow(Math.abs(dt) / W, 1.5)); // 타이밍 품질
   if (d >= BAT_R || qt <= 0.04) return { whiff: true, d, qt, timing, dt, W };
@@ -2960,7 +2985,7 @@ function swingOutcome(G, b, p, pt, dt, bb = 0, pb = 0, protect = false) {
 }
 // 한 타석(여러 구)을 AI끼리 끝까지 진행
 function simPA(G) {
-  const b = curBatter(G), p = curPitcher(G), pr = pitcherProfile(p), d = defT(G), o = offT(G);
+  const p0 = curPitcher(G), b = envBat(G, curBatter(G)), p = envPit(G, p0), pr = pitcherProfile(p0), d = defT(G), o = offT(G);
   const bb = G.bonus[o.ti] + (G.cheer > 0 && o.ti === S.my ? 6 : 0) + (b.cnd || 0) + (b.trait === 'clutch' && G.inn >= 7 && Math.abs(G.h.runs - G.a.runs) <= 1 ? 8 : 0), pb = G.bonus[d.ti] * 0.5;
   let bal = 0, str = 0; const pitches = [], seq = [];
   for (let n = 0; n < 30; n++) {
@@ -5213,7 +5238,7 @@ function posPitchDone(pt, call, txt, play, fl, cm) {
 // --- 타격 ---
 function batPitch() {
   if (!INPUT.afterSwingOK()) return; INPUT.count.pitch++;
-  const G = LV.G, P = LV.pos, p = P.opp, pr = pitcherProfile(p), a = posAdj(G), W = windMs(pr);
+  const G = LV.G, P = LV.pos, p = envPit(G, P.opp), pr = pitcherProfile(P.opp), a = posAdj(G), W = windMs(pr);
   const pc = aiPitchChoice(pr, p, P.b, P.s), pt = makePitch(p, pr, pc.t, pc.tx, pc.ty, pitchFatigue(G, p, P.pitches.length), a.pb);
   const dur = pitchDur(pt.kmh) * 1.35, rel = pitchRelease(pr);
   P.pitch = { pt, t: pt.t, x: pt.x, y: pt.y, kmh: pt.kmh, dur, t0: performance.now() + W, wind: W, brk: PITCHES[pt.t].brk, swung: false };
@@ -5229,13 +5254,13 @@ function batAnim() {
 }
 function batSwing() { const P = LV.pos; if (!P || P.phase !== 'pitch' || P.pitch.swung || performance.now() < P.pitch.t0 - 60) return; if (!INPUT.gate('swing', 120)) return; INPUT.count.swing++; P.pitch.swung = true; P.swingT = performance.now(); batResolve(performance.now() - (P.pitch.t0 + P.pitch.dur)); }
 function batResolve(dt) {
-  const G = LV.G, P = LV.pos, b = P.who, p = P.opp, pt = P.pitch.pt, a = posAdj(G); cancelAnimationFrame(P.raf || 0);
+  const G = LV.G, P = LV.pos, b = envBat(G, P.who), p = envPit(G, P.opp), pt = P.pitch.pt, a = posAdj(G); cancelAnimationFrame(P.raf || 0);
   if (dt === null) { // 지켜봄
     if (pt.x < -1.2 && pt.x > -2.2 && Math.abs(pt.y) < 1.2 && R() < 0.03) { pt.call = 'H'; P.pitches.push(pt); P.seq.push('B'); P.banner = '몸에 맞는 공!'; P.bannerC = '#7fe09a'; P.log.unshift(`${PITCHES[pt.t].n} ${pt.kmh}km · 몸에 맞는 공`); P.phase = 'done'; P.msg = '몸에 맞는 공'; render(); return setTimeout(() => posEnd({ type: 'HBP', pitches: P.pitches, seq: P.seq }), 1300); }
     const c = umpCall(pt.x, pt.y), txt = posPitchDone(pt, c, c === 'S' ? '루킹 스트라이크' : '볼'); if (typeof txt === 'string') { P.phase = 'ready'; P.msg = txt; render(); } return;
   }
-  const so = swingOutcome(G, b, p, pt, dt, a.bb, a.pb, P.s === 2), late = dt < 0 ? '빨랐습니다' : '늦었습니다';
-  if (so.k === 'whiff') { P.whiff = true; const txt = posPitchDone(pt, 'S', `헛스윙! (${late} ${Math.abs(Math.round(dt))}ms)`); if (typeof txt === 'string') { P.phase = 'ready'; P.msg = txt; render(); } return; }
+  const so = swingOutcome(G, b, p, pt, possessTiming(dt, contactWindow(b, pt, a.bb)), a.bb, a.pb, P.s === 2), late = dt < 0 ? '빨랐습니다' : '늦었습니다';
+  if (so.k === 'whiff') { P.whiff = true; const txt = posPitchDone(pt, 'S', so.cm.timing === '정확' ? '헛스윙! (타이밍은 맞았지만 공을 놓쳤습니다)' : `헛스윙! (${late} ${Math.abs(Math.round(dt))}ms)`); if (typeof txt === 'string') { P.phase = 'ready'; P.msg = txt; render(); } return; }
   if (so.k === 'foul') { const txt = posPitchDone(pt, 'F', `파울 (${so.cm.timing === '정확' ? '빗맞았습니다' : so.cm.timing + ' 타이밍'})`, null, so.fl); if (typeof txt === 'string') { P.phase = 'ready'; P.msg = txt; render(); } return; }
   posPitchDone(pt, 'IP', '', so.play, so.fl, so.cm);
 }
@@ -5251,7 +5276,7 @@ function pitMeter() {
 }
 function pitStop() {
   const G = LV.G, P = LV.pos; if (!P || P.phase !== 'meter') return; if (!INPUT.gate('stop', 150)) return; INPUT.count.stop++; cancelAnimationFrame(P.raf || 0);
-  const acc = 1 - Math.abs(P.m.v - 0.5) * 2, b = P.opp, p = P.who, t = P.sel.type, a = posAdj(G), prf = pitcherProfile(p);
+  const acc = 1 - Math.abs(P.m.v - 0.5) * 2, b = envBat(G, P.opp), p = envPit(G, P.who), t = P.sel.type, a = posAdj(G), prf = pitcherProfile(P.who);
   const tx = -P.sel.cx / 1.5, ty = -P.sel.cy / 1.5; // 칸 → 존 좌표
   const pt = makePitch(p, prf, t, tx, ty, pitchFatigue(G, p, P.pitches.length), a.pb, acc > 0.75 ? 0.45 : acc > 0.4 ? 1 : 1.9);
   if (P.lastType === t) pt.dec = clamp(pt.dec * 0.8, 0, 1.2); P.lastType = t; // 같은 구종을 연달아 던지면 읽힌다
@@ -5803,6 +5828,18 @@ const pLimit = (p, starter) => starter ? 75 + (p.a.sta - 50) * 1.2 : 18 + (p.a.s
 // 투수 피로: 이번 경기 투구 수 + 지난 등판의 잔여 피로(p.fat)
 function pitchFatigue(G, p, n = 0) { const d = defT(G), lim = pLimit(p, d.starter); return clamp((d.pc + n + (p.fat || 0) * 0.3 - lim * 0.62) / (lim * 0.75), 0, 1); }
 
+// ---- 리그 수준 보정 ----
+// 해가 갈수록 리그 전체 선수의 능력치가 오르면 홈런·타율이 함께 부풀어 오릅니다. 실제 리그처럼 기록은 "그해 리그 평균과의 차이"로 나오게 합니다.
+// env = 개막 때 잰 [컨택, 파워, 선구, 구위, 제구, 변화]의 리그 평균 − 기준값(ENV_BASE). 경기 계산에서만 빼고 선수의 능력치·OVR은 그대로 둡니다.
+// 모든 팀에 똑같이 적용되므로 팀 사이의 유불리는 바뀌지 않습니다. env가 없으면(예전 저장의 진행 중인 시즌) 보정하지 않습니다.
+const ENV_BASE = [60.987, 59.819, 60.248, 61.287, 62.142, 60.779]; // 자동 경기 확률 모형을 만든 리그의 평균 (simdata.js의 mean)
+const ENV_BAT = ['con', 'pow', 'eye'], ENV_PIT = ['stu', 'ctl', 'brk'];
+function leagueEnv(packs, pl) { // 팀별 라인업·투수진 평균(makeSide의 tm)의 리그 평균
+  const tms = packs.map(pk => makeSide(pk, pl).tm); return [0, 1, 2, 4, 5, 6].map((j, i) => +(tms.reduce((s, t) => s + t[j], 0) / tms.length - ENV_BASE[i]).toFixed(2));
+}
+const envShift = (p, env, ks, at) => { const a = Object.assign({}, p.a); ks.forEach((k, i) => { a[k] -= env[at + i]; }); return Object.assign({}, p, { a }); };
+const envBat = (G, b) => G.env ? envShift(b, G.env, ENV_BAT, 0) : b, envPit = (G, p) => G.env ? envShift(p, G.env, ENV_PIT, 3) : p; // 투구 단위 물리에 넘길 선수(사본)
+
 // ---- 경기 상태 ----
 // 기록 항목 순서(경기 요약 배열·시즌 누적·저장 데이터가 모두 이 순서를 씁니다). sh=희생번트, sf=희생플라이
 const BAT_F = ['pa', 'ab', 'r', 'h', 'd2', 'd3', 'hr', 'rbi', 'bb', 'hbp', 'k', 'sf', 'sh', 'sb', 'cs', 'gdp'];
@@ -5825,7 +5862,7 @@ function makeSide(pk, pl) {
 function newGameState(hp, ap, pl, opt = {}) {
   const G = { pl, h: makeSide(hp, pl), a: makeSide(ap, pl), inn: 1, top: true, outs: 0, b: 0, s: 0, bases: [null, null, null], log: [], over: false, entry: null,
     cheer: 0, cheerUsed: false, plays: [], key: false, resp: {}, lead: { h: null, a: null }, fast: !!opt.fast, maxInn: opt.maxInn || MAX_INN,
-    myTi: opt.myTi, manage: false, bonus: {}, pk: { h: hp, a: ap }, post: !!opt.post, park: opt.park || null, viol: 0 };
+    myTi: opt.myTi, manage: false, bonus: {}, pk: { h: hp, a: ap }, post: !!opt.post, park: opt.park || null, env: opt.env || null, viol: 0 };
   G.bonus[hp.ti] = (hp.bonus || 0) + 0.3; G.bonus[ap.ti] = ap.bonus || 0; // 홈 어드밴티지 +0.3
   G.h.line = []; G.a.line = [0];
   return G;
@@ -6008,6 +6045,7 @@ function simPAFast(G, rng) {
   // 물리 중계에서는 팀 보너스·컨디션(bb)이 컨택·파워·선구에 모두 더해집니다. kb/kp: 팀 평균 차이의 추가 반영(보정 절차 참고)
   F[0] = b.a.con + bb + kb * (tb[0] - M0[0]); F[1] = b.a.pow + bb + kb * (tb[1] - M0[1]); F[2] = b.a.eye + bb + kb * (tb[2] - M0[2]); F[3] = b.a.spd + kb * (tb[3] - M0[3]);
   F[4] = p.a.stu + kp * (tp[4] - M0[4]); F[5] = p.a.ctl + pb + kp * (tp[5] - M0[5]); F[6] = p.a.brk + kp * (tp[6] - M0[6]); F[7] = d.dAvg; F[8] = pitchFatigue(G, p, 0);
+  const e = G.env; if (e) { F[0] -= SIM_KB * e[0]; F[1] -= SIM_KB * e[1]; F[2] -= SIM_KB * e[2]; F[4] -= SIM_KP * e[3]; F[5] -= SIM_KP * e[4]; F[6] -= SIM_KP * e[5]; } // 리그 수준 보정(개인과 팀 평균에서 모두 뺌)
   const W = SIMM.W, mean = SIMM.mean, sd = SIMM.sd, LIM = SIMM.LIM, Z = SIM_Z, X = SIM_X; let mx = -1e9;
   for (let j = 0; j < SIM_D0; j++) { const z = (F[j] - mean[j]) / sd[j]; X[j] = z > LIM ? LIM : z < -LIM ? -LIM : z; } // 학습 범위를 벗어난 극단값은 잘라 줌
   for (let q = 0; q < SIM_SQ.length; q++) X[SIM_D0 + q] = X[SIM_SQ[q]] * X[SIM_SQ[q]];
@@ -6031,7 +6069,7 @@ function simSteal(G, rng) {
 // 한 경기 (spec: { pl, hp, ap, seed, park, post, noTie, lv })
 function simGameFast(spec) {
   const rng = simRand(spec.seed);
-  const G = newGameState(spec.hp, spec.ap, spec.pl, { fast: true, park: spec.park, post: spec.post, maxInn: spec.noTie ? 15 : MAX_INN });
+  const G = newGameState(spec.hp, spec.ap, spec.pl, { fast: true, park: spec.park, post: spec.post, env: spec.env, maxInn: spec.noTie ? 15 : MAX_INN });
   let guard = 0;
   while (!G.over && guard++ < 800) {
     const st = simSteal(G, rng); if (st === 2) continue;
@@ -6053,7 +6091,7 @@ function simBatchRun(snap, st, jobs, i0, i1) {
     const j = jobs[i], hk = j.lv === 1 ? j.h : 100 + j.h, ak = j.lv === 1 ? j.a : 100 + j.a, hp = Object.assign({}, snap.packs[j.lv][j.h]), ap = Object.assign({}, snap.packs[j.lv][j.a]);
     for (const [pk, key] of [[hp, hk], [ap, ak]]) { const r = st.rot[key] || 0; pk.pit = pk.sp.length ? pk.sp[r % pk.sp.length] : pk.rp[0]; st.rot[key] = (r + 1) % 5; }
     const seed = hashSeed(snap.seed, snap.year, snap.month, j.lv, j.idx), pkk = snap.park[j.h];
-    const rec = simGameFast({ pl: st.pl, hp, ap, seed, park: pkk ? { lhr: Math.log(pkk.hr), lhit: Math.log(pkk.hit) } : null, lv: j.lv });
+    const rec = simGameFast({ pl: st.pl, hp, ap, seed, park: pkk ? { lhr: Math.log(pkk.hr), lhit: Math.log(pkk.hit) } : null, env: snap.env, lv: j.lv });
     rec.idx = j.idx; postGame(st.pl, [hp, ap], rec, simRand(seed ^ 0x51ed)); st.recs.push(rec); st.done = i + 1;
   }
   return st.done;
