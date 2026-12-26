@@ -2872,18 +2872,19 @@ function drawField3D() {
   if (LV.pitch && LV.pitch !== 'X') f3text(g, { B: '볼', S: '스트라이크', F: '파울' }[LV.pitch], LV.pitch === 'B' ? '#7fe09a' : '#ffd65a', 44);
   if (LV.flash) f3text(g, LV.flash.res === 'HR' ? '홈런!' : `${LV.flash.runs}점!`, '#ffb347', 60);
 }
+const F3_LEAD = 0.35; // 중계 투구: 앞쪽 35%는 와인드업(공은 아직 손에 있음), 그 뒤에 릴리스
 function f3start(kind, ev, call, sp, idx = 0) {
   if (kind === 'pitch') {
     const pp = ev && S.pl[ev.pitcher], pr = pp ? pitcherProfile(pp) : null, real = ev && ev.pitches && ev.pitches[idx], rel = pr ? pitchRelease(pr) : [-1.5, 6, 55];
     let pt, tx, ty;
     if (real) { pt = real.t; tx = ZX(real.x); ty = ZYW(real.y); }
     else { pt = pr ? pickPitch(pr, Math.random) : 'FB'; const inZ = call !== 'B'; tx = inZ ? (Math.random() - 0.5) * 2 * ZW : (Math.random() < 0.5 ? -1 : 1) * (1.8 + Math.random() * 0.6) * ZW; ty = ZY + (inZ ? (Math.random() - 0.5) * 2.4 : (Math.random() - 0.5) * 4.4) * ZH * 0.6; }
-    const rc = real && real.call ? real.call : call; LV.fx = { kind, call: rc, t0: performance.now(), dur: Math.min(420, 470 / sp) * (rc === 'W' || rc === 'F' ? 1.6 : 1), side: Math.random() < 0.5 ? -1 : 1, pt, kmh: real ? real.kmh : pr ? pitchKmh(pr, pt) : 0, prof: pr, path: { from: rel, to: [tx, ty, 0], br: pitchBreak(pt, rel[0], pr) } };
+    const rc = real && real.call ? real.call : call; LV.fx = { kind, call: rc, t0: performance.now(), dur: Math.min(420, 470 / sp) * (rc === 'W' || rc === 'F' ? 1.6 : 1) / (1 - F3_LEAD), lead: F3_LEAD, side: Math.random() < 0.5 ? -1 : 1, pt, kmh: real ? real.kmh : pr ? pitchKmh(pr, pt) : 0, prof: pr, path: { from: rel, to: [tx, ty, 0], br: pitchBreak(pt, rel[0], pr) } };
     LV.lastPitch = { n: PITCHES[pt].n, kmh: LV.fx.kmh, call: rc }; if (typeof sfxPitch === 'function') sfxPitch(LV.fx, sp, ev, idx);
   }
   else if (ev && ev.ball) { // 물리 계산으로 나온 실제 타구 경로를 그대로 재생
     const b = ev.ball, tEnd = b.path[b.path.length - 1][0], c = ev.catchAt;
-    LV.fx = { kind: 'hit', path: b.path, tEnd, to: c ? [c.x, c.z] : [b.stop.x, b.stop.z], h: b.peak, t0: performance.now(), dur: clamp(tEnd * 1000 * 0.42, 900, 2200) / sp, chase: ev.res === 'HR' ? null : ev.fielder >= 0 ? ev.fielder : null, catchT: c ? Math.max(0.4, c.t) : 1, hr: ev.res === 'HR', low: ballAt(b.path, c ? c.t : tEnd)[1] < 5 };
+    LV.fx = { kind: 'hit', path: b.path, tEnd, to: c ? [c.x, c.z] : [b.stop.x, b.stop.z], h: b.peak, t0: performance.now(), dur: clamp(tEnd * 1000 * 0.42, 900, 2200) / sp, chase: ev.res === 'HR' ? null : ev.fielder >= 0 ? ev.fielder : null, catchT: c ? Math.max(0.4, c.t) : 1, hasCatch: !!c, hr: ev.res === 'HR', low: ballAt(b.path, c ? c.t : tEnd)[1] < 5 };
     LV.lastHit = ev.info; if (typeof sfxHitEv === 'function') sfxHitEv(ev, LV.fx, sp);
   }
   else if (ev && ev.spot) {
@@ -2894,7 +2895,7 @@ function f3start(kind, ev, call, sp, idx = 0) {
 // 물리 경로 위의 공 위치 [x,y,z]. 야수가 잡거나 주운 뒤(catchT)에는 공이 계속 날아가지 않고 야수 손(그 자리, 글러브 높이)에 머문다. 홈런은 끝까지 날아감.
 const f3fxBall = (fx, t) => {
   if (!fx.path) return null; const s = t * fx.tEnd;
-  if (!fx.hr && fx.catchT && s > fx.catchT) { const p = ballAt(fx.path, fx.catchT); return [p[0], Math.max(p[1], 2.5), p[2]]; }
+  const cT = fx.hasCatch && fx.catchT ? Math.min(fx.catchT, fx.tEnd) : 0; if (!fx.hr && cT && s >= cT) { const p = ballAt(fx.path, cT); return [p[0], Math.max(p[1], 2.5), p[2]]; }
   return ballAt(fx.path, s);
 };
 const f3chase = (fx, t) => Math.min(1, t * fx.tEnd / (fx.catchT || fx.tEnd)); // 야수가 목표 지점에 가 있는 정도(0~1)
@@ -3483,7 +3484,7 @@ function r3frame() {
   r3scoreboard(G); r3dugTint(G);
   BASEW.forEach((_, i) => R3.baseM[i].material.color.set(B[i] ? '#ffb347' : '#f7f5ee'));
   // 수비
-  const fx = LV.fx, t = fx ? Math.min(1, (now - fx.t0) / fx.dur) : 1;
+  const fx = LV.fx, t = fx ? Math.min(1, (now - fx.t0) / fx.dur) : 1; const ld = fx && fx.kind === 'pitch' ? (fx.lead || 0) : 0, tp = ld ? Math.max(0, (t - ld) / (1 - ld)) : t;
   R3.fielders.forEach((f, i) => {
     f.setColor(...r3col(defTi)); f.show(!(P && P.mode === 'pit' && i === 0 && R3.rendering === 'pos'));
     let [x, z] = FPOS[i]; let kind = i === 1 ? 'crouch' : 'ready';
@@ -3494,8 +3495,8 @@ function r3frame() {
     if (f.cx === undefined) { f.cx = x; f.cz = z; }
     if (R3.rendering === 'main') { const dx = x - f.cx, dz = z - f.cz, d = Math.hypot(dx, dz), sp = (chasing ? 95 : 45) * dt * r3spd(); if (d > sp) { f.cx += dx / d * sp; f.cz += dz / d * sp; } else { f.cx = x; f.cz = z; } f.moving = d > 0.5; }
     if (kfx && R3.rendering === 'main') { f.low = !!fx.low; f.at(f.cx, f.cz, kfx === 'throw' ? [R3_BASES[1][0], R3_BASES[1][1]] : [0, 0]); f.pose(kfx, ku, dt); return; }
-    if (i === 0) { const pp = P ? (P.mode === 'bat' ? P.opp : P.who) : curPitcher(G); f.prof = pp ? pitcherProfile(pp) : null; f.setHand(f.prof ? f.prof.hand : 'R'); if (pp) f.setNum(r3numFor(pp.id || pp.name)); const pf = (fx && fx.kind === 'pitch' && !P) ? t : (P && P.fx && P.mode === 'bat' && P.phase === 'pitch') ? Math.min(1, (now - P.fx.t0) / P.fx.dur + 0.0001) : (P && P.mode === 'pit' && P.phase === 'flight' && P.fx) ? Math.min(1, (now - P.fx.t0) / P.fx.dur) : -1; const RU = r3RU(f.prof), D = P && P.mode === 'bat' && P.deliv, pw = Math.max(0, pf); let pu = RU + (1 - RU) * Math.min(1, pw * 1.4);
-      if (D) { if (now < D.t0) { pu = RU * Math.max(0, Math.min(1, (now - D.w0) / D.wind)); kind = 'pitch'; } else { const e = (now - D.t0) / D.dur; if (e < 1.12) { pu = RU + (1 - RU) * Math.min(1, e * 1.4); kind = 'pitch'; } } } else if (pf >= 0) kind = 'pitch'; const stp = kind === 'pitch' ? 4.2 * Math.max(0, Math.min(1, (pu - 0.15) / 0.4)) : 0; f.at(f.cx, f.cz - stp, [0, 0]); f.pose(kind, pu, dt); return; }
+    if (i === 0) { const pp = P ? (P.mode === 'bat' ? P.opp : P.who) : curPitcher(G); f.prof = pp ? pitcherProfile(pp) : null; f.setHand(f.prof ? f.prof.hand : 'R'); if (pp) f.setNum(r3numFor(pp.id || pp.name)); const pf = (fx && fx.kind === 'pitch' && !P) ? (t < ld ? -1 : tp) : (P && P.fx && P.mode === 'bat' && P.phase === 'pitch') ? Math.min(1, (now - P.fx.t0) / P.fx.dur + 0.0001) : (P && P.mode === 'pit' && P.phase === 'flight' && P.fx) ? Math.min(1, (now - P.fx.t0) / P.fx.dur) : -1; const RU = r3RU(f.prof), D = P && P.mode === 'bat' && P.deliv, pw = Math.max(0, pf); let pu = RU + (1 - RU) * Math.min(1, pw * 1.4);
+      if (D) { if (now < D.t0) { pu = RU * Math.max(0, Math.min(1, (now - D.w0) / D.wind)); kind = 'pitch'; } else { const e = (now - D.t0) / D.dur; if (e < 1.12) { pu = RU + (1 - RU) * Math.min(1, e * 1.4); kind = 'pitch'; } } } else if (pf >= 0) kind = 'pitch'; else if (!P && fx && fx.kind === 'pitch' && t < ld) { pu = RU * (t / ld); kind = 'pitch'; } const stp = kind === 'pitch' ? 4.2 * Math.max(0, Math.min(1, (pu - 0.15) / 0.4)) : 0; f.at(f.cx, f.cz - stp, [0, 0]); f.pose(kind, pu, dt); return; }
     if (f.moving && i !== 1) { f.at(f.cx, f.cz, [x, z]); f.pose('run', 0, dt); }
     else { f.at(f.cx, f.cz, [0, 0]); f.pose(kind, 0, dt); }
   });
@@ -3504,8 +3505,8 @@ function r3frame() {
   const cb = curBatter(G); if (cb) R3.batter.setNum(r3numFor(cb.id || cb.name));
   R3.batMine = offTi === S.my; r3cosTick(); R3.batter.setColor(...r3col(offTi)); R3.batter.show(!G.over && !(fx && fx.kind === 'hit' && t > 0.06 && R3.rendering === 'main')); R3.batter.at(-3.1, 0.4, [0, -0.2], [0, 60.5]);
   let sw = -1; const pcall = fx && fx.kind === 'pitch' ? fx.call : null;
-  if (fx && fx.kind === 'hit' && (t < 1 || fx.replay)) sw = fx.replay ? 1 : 0.45 + 0.55 * Math.min(1, t * 5);
-  else if (t < 1 && (pcall === 'X' || pcall === 'W' || pcall === 'F')) { const c2 = pcall === 'X' ? 1 : 0.625; sw = t < c2 - 0.3 ? -1 : t < c2 ? 0.45 * (t - (c2 - 0.3)) / 0.3 : 0.45 + 0.55 * Math.min(1, (t - c2) / 0.3); }
+  if (fx && fx.kind === 'hit' && (tp < 1 || fx.replay)) sw = fx.replay ? 1 : 0.45 + 0.55 * Math.min(1, tp * 5);
+  else if (tp < 1 && (pcall === 'X' || pcall === 'W' || pcall === 'F')) { const c2 = pcall === 'X' ? 1 : 0.625; sw = tp < c2 - 0.3 ? -1 : tp < c2 ? 0.45 * (tp - (c2 - 0.3)) / 0.3 : 0.45 + 0.55 * Math.min(1, (tp - c2) / 0.3); }
   if (P && P.swingT && now - P.swingT < 700) sw = Math.min(1, (now - P.swingT) / 170); // 700ms 뒤에는 다시 기본 자세
   R3.batter.whiff = pcall === 'W' || !!(P && P.whiff && P.swingT);
   R3.batter.pose(sw >= 0 ? 'swing' : 'bat', sw, dt);
@@ -3545,8 +3546,8 @@ function r3frame() {
   r3syncBat();
   // 공 (중계)
   let ballPos = null;
-  if (fx && fx.kind === 'pitch') { const tc2 = (fx.call === 'W' || fx.call === 'F') ? 0.625 : 1, e = Math.min(1, t / tc2); ballPos = fx.path ? r3relBlend(fx, e, posBallPath(fx.path, 0), posBallPath(fx.path, e)) : [1.2 * (1 - e), 6 * (1 - e) + 2.6 * e, 56 * (1 - e) + 0.5];
-    if (fx.call === 'F' && t > tc2) { const u = (t - tc2) / (1 - tc2); ballPos = [fx.side * 50 * u, 2.6 + 70 * u * (1 - u), -20 * u]; } else if (fx.call === 'W' && t > tc2 + 0.1) ballPos = null; }
+  if (fx && fx.kind === 'pitch' && t >= ld) { const tc2 = (fx.call === 'W' || fx.call === 'F') ? 0.625 : 1, e = Math.min(1, tp / tc2); ballPos = fx.path ? r3relBlend(fx, e, posBallPath(fx.path, 0), posBallPath(fx.path, e)) : [1.2 * (1 - e), 6 * (1 - e) + 2.6 * e, 56 * (1 - e) + 0.5];
+    if (fx.call === 'F' && tp > tc2) { const u = (tp - tc2) / (1 - tc2); ballPos = [fx.side * 50 * u, 2.6 + 70 * u * (1 - u), -20 * u]; } else if (fx.call === 'W' && tp > tc2 + 0.1) ballPos = null; }
   else if (fx && fx.kind === 'hit' && fx.path) ballPos = f3fxBall(fx, t);
   else if (fx && fx.kind === 'hit') { const H = fx.h, e = 1 - Math.pow(1 - t, 1.6); let y = 3 * (1 - e) + 4 * H * e * (1 - e); if (H < 6) y = 3 * (1 - e) + Math.abs(Math.sin(e * Math.PI * 3)) * 6 * (1 - e); ballPos = [fx.to[0] * e, y, fx.to[1] * e]; }
   return { ballPos, fx, t };
@@ -4013,13 +4014,13 @@ const cl = (x, a, b) => Math.max(a, Math.min(b, x));
 // 우리 팀에 좋은 일이면 환호, 나쁜 일이면 탄식
 function sfxReact(good, size, dly, dur) { SFX.crowd(good ? 'cheer' : 'groan', size, dly, dur || 1.6); }
 function sfxPitch(fx, sp, ev, idx) {
-  if (!SFX.on || sp === 0) return; const D = fx.dur / 1000, c = fx.call, tc = (c === 'W' || c === 'F') ? 0.625 : 1, spd = cl((fx.kmh - 105) / 55, 0.2, 1), quick = sp >= 4;
-  if (c === 'W' || c === 'F' || c === 'X') SFX.swish(Math.max(0, D * (tc - 0.22)));
-  if (c === 'B' || c === 'S' || c === 'W' || c === 'H') { SFX.mitt(spd, D * tc); if (!quick) SFX.ump(c === 'B' ? 'ball' : 'strike', D * tc + 0.14); }
-  else if (c === 'F') { SFX.bat(0.35, false, D * tc); SFX.crowd('ooh', 0.3, D * tc + 0.05, 1.1); if (!quick) SFX.ump('foul', D * tc + 0.22); }
+  if (!SFX.on || sp === 0) return; const L0 = fx.lead || 0, D = fx.dur * (1 - L0) / 1000, off = fx.dur * L0 / 1000, c = fx.call, tc = (c === 'W' || c === 'F') ? 0.625 : 1, spd = cl((fx.kmh - 105) / 55, 0.2, 1), quick = sp >= 4;
+  if (c === 'W' || c === 'F' || c === 'X') SFX.swish(Math.max(0, off + D * (tc - 0.22)));
+  if (c === 'B' || c === 'S' || c === 'W' || c === 'H') { SFX.mitt(spd, off + D * tc); if (!quick) SFX.ump(c === 'B' ? 'ball' : 'strike', off + D * tc + 0.14); }
+  else if (c === 'F') { SFX.bat(0.35, false, off + D * tc); SFX.crowd('ooh', 0.3, off + D * tc + 0.05, 1.1); if (!quick) SFX.ump('foul', off + D * tc + 0.22); }
   if (ev && idx === ev.seq.length - 1) { // 타석을 끝내는 공
-    if (ev.res === 'K') { if (!quick) SFX.ump('out', D * tc + 0.5); sfxReact(ev.team !== S.my, 0.5, D * tc + 0.38); }
-    else if (ev.res === 'BB' && ev.kind !== 'HBP') SFX.crowd('clap', ev.team === S.my ? 0.35 : 0.15, D * tc + 0.3, 1.2);
+    if (ev.res === 'K') { if (!quick) SFX.ump('out', off + D * tc + 0.5); sfxReact(ev.team !== S.my, 0.5, off + D * tc + 0.38); }
+    else if (ev.res === 'BB' && ev.kind !== 'HBP') SFX.crowd('clap', ev.team === S.my ? 0.35 : 0.15, off + D * tc + 0.3, 1.2);
   }
 }
 function sfxHit(o, D, sp) { // o: {res, typ, dp, m(비거리 m), mph, sweet, mine, tc(포구 시점 0~1), runs}
