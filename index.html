@@ -306,6 +306,7 @@ body:has(.possess){overflow:hidden}
 .rvc{display:grid;gap:8px;text-align:left;align-content:start;background:var(--panel2);color:var(--ink);border:3px solid var(--ink);padding:12px;min-height:44px;font:15px var(--tx)}
 .rvc.on{background:#f7d98a;box-shadow:inset 0 0 0 3px var(--clay)}.rvc small{font:12px var(--px);line-height:1.6}.rvc em{font:700 12px var(--px);color:var(--mute)}.rvc.on em{color:var(--ink)}
 .rvt{font:700 11px var(--px);color:#fff;background:var(--clay);padding:3px 6px;justify-self:start}.rvt.t2{background:#a3271f}.rvbonus{font-weight:700}
+.legbox{margin:12px 0;text-align:left}.legbox h3{margin:0 0 6px}.legp{display:block;width:100%;background:none;border:0;padding:0;margin:4px 0;text-align:left;font:inherit;color:inherit;cursor:pointer}.legc{display:flex;gap:10px;align-items:center;border:2px solid var(--line,#444);padding:8px;margin:4px 0}.legc.on{border-color:var(--clay);background:rgba(255,255,255,.08)}.legno{font:700 22px var(--px);min-width:44px;text-align:center;border:2px solid currentColor;padding:6px 2px}.legb p{margin:2px 0}.legp:focus-visible{outline:3px solid var(--clay)}
 .rvh{display:flex;align-items:center}.rvh b{font:700 13px var(--px)}
 .rvb{display:flex;align-items:flex-end;gap:3px;height:44px;border-bottom:3px solid var(--ink)}.rvb i{flex:1;background:var(--mute);opacity:.45}.rvb i.now{background:var(--clay);opacity:1}
 .rvw{display:grid;gap:4px;align-content:start}.rvw .sm{justify-self:end}
@@ -1075,6 +1076,7 @@ function settle() {
   const pj = S.projFinal && S.projFinal.find(x => x.i === my);
   S.hist.push({ y: S.year, w: r.w, l: r.l, rank, exp: pj ? pj.rank : null, expW: pj ? pj.w : null, reach: reach || '-', fut: standings(S.fst).findIndex(x => x.i === my) + 1, net: S.settle.net, cash: S.cash, value: value().total, champ: tname(S.post.champ) });
   rvLogResult();
+  for (const id of S.teams[my].ps) { const q = S.pl[id]; if (q) q.my8 = (q.my8 || 0) + 1; } // 우리 구단에서 보낸 시즌 수(전설 후보 판단용)
   S.phase = 'review'; achSeason();
   if (S.v3) snsPost('season', reach === '우승' ? 1.5 : reach ? 0.6 : (5.5 - rank) * 0.2, { reach: reach || '', rank, about: `${S.year}년 차` }, 3);
   news('시즌', `${S.year}년 차 시즌 종료: ${r.w}승 ${r.l}패, ${rank}위${reach ? ', ' + reach : ''}. 한국시리즈 우승은 ${tname(S.post.champ)}.`);
@@ -1468,6 +1470,7 @@ function buildLastSeason() {
       p.ls = { y: S.year, t: p.pos, g: s.g, gs: s.gs, ip, era, whip: ip > 0 ? (s.bb + s.h) / ip : null, w: s.w, l: s.l, sv: s.sv, hd: s.hd, so: s.k, bb: s.bb, hr: s.hr, f, q: f >= 1 };
     }
     p.ls.war = +calcWar(p, s, lg).toFixed(1);
+    careerAdd(p, s); // 통산 기록(전설 지정용)에 올해 기록을 더함
   }
 }
 function statLine(s) {
@@ -1844,6 +1847,7 @@ function profLoad() {
   if (!o || typeof o !== 'object' || Array.isArray(o)) o = {};
   if (!o.done || typeof o.done !== 'object' || Array.isArray(o.done)) o.done = {};
   if (!o.equip || typeof o.equip !== 'object' || Array.isArray(o.equip)) o.equip = {};
+  if (!Array.isArray(o.legends)) o.legends = [];
   o.v = 1; PRF = o; PRF_AP = null; PRF_EQ = {}; return o;
 }
 function profSave() { return PRF ? PRF_IO.set(JSON.stringify(PRF)) : false; }
@@ -1929,6 +1933,64 @@ function profLifeSet(id, car) {
 function profLife() {
   const P = profLoad(), t = {}; LIFE_F.forEach(f => { t[f] = (P.base && P.base[f] | 0) || 0; });
   if (P.sv) for (const id in P.sv) LIFE_F.forEach(f => { t[f] += P.sv[id][f] | 0; }); return t;
+}
+
+// 영구 결번 · 프랜차이즈 스타: 8년차가 끝나면 내 구단에서 뛴 선수 1~2명을 '전설'로 지정한다.
+// 지정한 전설은 닉네임 프로필에 영구 보관되어 새 게임을 시작해도 남는다(다음 단계에서 코치 부임·다른 구단 등장에 쓴다).
+// 능력치·경기 결과에는 관여하지 않는다. 이 파일은 저장 자료만 읽고 쓴다.
+const LEG_RUN_MAX = 2, LEG_STORE_MAX = 12;
+
+// 지난 시즌 1군 기록(s)을 선수의 통산 기록(p.cr)에 더한다. 시즌 기록이 새 해로 넘어갈 때 한 번만 부른다.
+function careerAdd(p, s) {
+  if (!s || !s.g || p.cry === s.y) return; p.cry = s.y; // 같은 해 기록을 두 번 더하지 않음
+  const c = p.cr || (p.cr = { y: 0, g: 0 }); c.y++; c.g += s.g;
+  for (const k in s) if (k !== 'y' && k !== 't' && k !== 'g' && typeof s[k] === 'number') c[k] = (c[k] || 0) + s[k];
+  c.t = s.t;
+}
+// 통산 기록 = 지난 시즌들(p.cr) + 올해(진행 중인 p.gs)
+function careerOf(p) {
+  const c = Object.assign({ y: 0, g: 0 }, p.cr || {}), s = p.gs && p.gs.y === S.year && p.gs.g && p.cry !== p.gs.y ? p.gs : null;
+  if (s) { c.y++; c.g += s.g; for (const k in s) if (k !== 'y' && k !== 't' && k !== 'g' && typeof s[k] === 'number') c[k] = (c[k] || 0) + s[k]; c.t = s.t; }
+  c.t = c.t || (p.pos === 'B' ? 'B' : 'P'); return c;
+}
+function careerLine(c) {
+  if (!c || !c.g) return '기록 없음';
+  if (c.t === 'B') { const avg = c.ab ? c.h / c.ab : 0; return `통산 ${c.y}시즌 · 타율 ${avg.toFixed(3).replace(/^0/, '')} · ${c.hr || 0}홈런 · ${c.rbi || 0}타점 · ${c.sb || 0}도루`; }
+  const ip = (c.outs || 0) / 3, era = ip > 0 ? (c.er || 0) * 9 / ip : null;
+  return `통산 ${c.y}시즌 · ${c.w || 0}승 ${c.l || 0}패${c.sv ? ` ${c.sv}세이브` : ''} · 평균자책 ${era == null ? '-' : era.toFixed(2)} · ${c.k || 0}탈삼진`;
+}
+const legendNo = p => 1 + (Array.from(String(p.id) + p.name).reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) >>> 0, 0) % 98);
+const legendEnded = () => !!(S && S.hist && S.hist.length && (S.over || S.year >= CFG.years));
+
+// 내 구단에서 뛴 선수 중 전설 후보(현역·은퇴 모두). 오래, 높게, 상을 많이 받은 순.
+function legendCandidates() {
+  if (!S) return [];
+  return Object.values(S.pl).filter(p => (p.my8 || 0) > 0).map(p => {
+    const c = careerOf(p), sc = (p.my8 || 0) * 12 + (p.peak || ovr(p)) + (p.awards ? p.awards.length : 0) * 10 + (c.t === 'B' ? (c.hr || 0) * 0.3 + (c.h || 0) * 0.05 : (c.w || 0) * 1.5 + (c.sv || 0) * 0.8 + (c.k || 0) * 0.04);
+    return { p, score: sc };
+  }).sort((a, b) => b.score - a.score).map(x => x.p);
+}
+function legendSnap(p) {
+  const pr = p.pos === 'B' ? null : pitcherProfile(p);
+  return {
+    key: (S.simSeed >>> 0).toString(36) + ':' + p.id, id: p.id, name: p.name, pos: p.pos, age: p.age, no: legendNo(p), club: tname(S.my), years: p.my8 || 0,
+    a: Object.assign({}, p.a), trait: p.trait || null, peak: p.peak || ovr(p), ovr: ovr(p), awards: (p.awards || []).slice(-8), career: careerOf(p),
+    hand: pr ? pr.hand : null, slot: pr ? pr.slot : null, retired: p.team === -3, lastY: S.year, at: Date.now(), diff: S.diff,
+  };
+}
+const legendList = () => { const P = profLoad(); return Array.isArray(P.legends) ? P.legends : []; };
+// 지정: 8년이 끝난 뒤, 한 번의 게임에서 최대 2명. 같은 선수를 두 번 저장하지 않는다. 성공하면 저장한 전설 목록을 돌려준다.
+function legendDesignate(ids) {
+  if (!legendEnded()) return { ok: false, why: '8시즌이 끝난 뒤에 지정할 수 있습니다.' };
+  if (S.legends && S.legends.length) return { ok: false, why: '이번 게임에서는 이미 전설을 지정했습니다.' };
+  ids = Array.from(new Set(ids || [])); if (!ids.length || ids.length > LEG_RUN_MAX) return { ok: false, why: `전설은 1~${LEG_RUN_MAX}명까지 지정할 수 있습니다.` };
+  const cand = new Set(legendCandidates().map(p => p.id)), snaps = [];
+  for (const id of ids) { const p = S.pl[id]; if (!p || !cand.has(id)) return { ok: false, why: '우리 구단에서 뛴 선수만 지정할 수 있습니다.' }; snaps.push(legendSnap(p)); }
+  const P = profLoad(); if (!Array.isArray(P.legends)) P.legends = [];
+  for (const sn of snaps) { P.legends = P.legends.filter(x => x.key !== sn.key); P.legends.unshift(sn); }
+  P.legends = P.legends.slice(0, LEG_STORE_MAX);
+  if (!profSave()) return { ok: false, why: '브라우저 저장 공간에 저장하지 못했습니다.' };
+  S.legends = snaps.map(x => x.key); if (typeof save === 'function') save(); return { ok: true, list: snaps };
 }
 
 // ===== 라이벌 구단 데이터 형식: 만들기 · 검사 · 되돌리기 =====
@@ -4540,10 +4602,14 @@ function hallCard(e) {
   ${open ? `<div class="scroll"><table class="st"><thead><tr><th class="n">시즌</th><th class="n">성적</th><th class="n">순위</th><th>가을야구</th><th class="n">구단 가치</th><th>우승팀</th></tr></thead><tbody>${e.hist.map(h => `<tr><td class="n">${h.y}</td><td class="n">${h.w}-${h.l}</td><td class="n">${h.rank}</td><td>${esc(h.reach)}</td><td class="n">${won(h.value)}</td><td>${esc(h.champ)}</td></tr>`).join('')}</tbody></table></div>
   ${e.aw.length ? `<div class="scroll"><table class="st"><thead><tr><th class="n">시즌</th><th>MVP</th><th>신인왕</th><th class="n">우리 팀 수상</th></tr></thead><tbody>${e.aw.map(h => `<tr><td class="n">${h.y}</td><td>${esc(h.mvp)}</td><td>${esc(h.roy)}</td><td class="n">${h.mine}개</td></tr>`).join('')}</tbody></table></div>` : ''}` : ''}</section>`;
 }
+function legendGallery() {
+  const L = legendList(); if (!L.length) return '';
+  return `<section class="card legbox"><h2>영구 결번 · 전설의 선수</h2>${L.map(x => `<p class="muted">${esc(x.club)} · ${CFG.years}년 여정 종료</p>${legendCard(x)}`).join('')}</section>`;
+}
 function hallScreen() {
   const a = hallLoad(), back = S ? 'menu' : 'title';
   return `<section class="start scene" ${sceneStyle('title')}><button class="back" data-tab="${back}">◀ ${S ? '메인 메뉴' : '타이틀'}</button>
-  <div class="card"><h2>구단 기록 보관함</h2><p class="muted">${a.length ? `8시즌을 마칠 때마다 자동으로 저장됩니다. 최근 ${HALL_MAX}개까지 보관하고, 새 게임을 시작해도 남습니다.` : '아직 저장된 기록이 없습니다. 8시즌을 마치면 구단 기록이 이곳에 자동으로 저장됩니다.'}</p></div>${a.map(hallCard).join('')}</section>`;
+  <div class="card"><h2>구단 기록 보관함</h2><p class="muted">${a.length ? `8시즌을 마칠 때마다 자동으로 저장됩니다. 최근 ${HALL_MAX}개까지 보관하고, 새 게임을 시작해도 남습니다.` : '아직 저장된 기록이 없습니다. 8시즌을 마치면 구단 기록이 이곳에 자동으로 저장됩니다.'}</p></div>${legendGallery()}${a.map(hallCard).join('')}</section>`;
 }
 
 
@@ -5671,6 +5737,19 @@ function review() {
   <p>시즌 순이익 <b class="${t.net < 0 ? 'neg' : ''}">${won(t.net)}</b> · 팬 ${S.fans}만 명 · 명성 ${S.fame}</p>
   <button class="go" data-act="next">${S.over || S.year >= CFG.years ? `${CFG.years}년 최종 정산 보기` : `${S.year + 1}년 차 스토브리그로`}</button></section>`;
 }
+let legSel = new Set();
+function legendCard(L, pick) {
+  const t = L.pos === 'B' ? '타자' : '투수', top = Object.entries(L.a).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => `${ATTR_N[k]} ${v}`).join(' · ');
+  return `<div class="legc${pick === true ? ' on' : ''}"><div class="legno">${L.no}</div><div class="legb"><b>${esc(L.name)}</b> <small>${t} · 우리 구단 ${L.years}시즌 · 전성기 ${L.peak}</small><p>${esc(careerLine(L.career))}</p><p class="muted">${top}${L.awards && L.awards.length ? ` · ${esc(L.awards.slice(-2).join(', '))}` : ''}</p></div></div>`;
+}
+function legendBox() {
+  if (!legendEnded()) return '';
+  if (S.legends && S.legends.length) { const mine = legendList().filter(x => S.legends.includes(x.key)); return `<div class="legbox"><h3>영구 결번 · 전설</h3>${mine.map(x => legendCard(x)).join('')}<p class="muted">전설은 프로필에 영구 보관되어 새 게임을 시작해도 남습니다.</p></div>`; }
+  const c = legendCandidates().slice(0, 8); if (!c.length) return '';
+  return `<div class="legbox"><h3>영구 결번 · 전설 지정</h3><p class="muted">8년 동안 함께한 선수 1~${LEG_RUN_MAX}명을 전설로 남기세요. 등번호가 영구 결번되고, 프로필에 영구 보관됩니다.</p>
+  ${c.map(p => `<button class="legp${legSel.has(p.id) ? ' on' : ''}" data-legpick="${p.id}">${legendCard(legendSnap(p), legSel.has(p.id))}</button>`).join('')}
+  <div class="row"><button class="go" data-legok="1" ${legSel.size ? '' : 'disabled'}>선택한 ${legSel.size}명을 전설로 지정</button></div></div>`;
+}
 function ending() {
   const hallOk = hallSaveCurrent();
   const es = endingScore(), v = es.value, PN = { rank: '정규시즌 순위', post: '포스트시즌 성과', goals: '목표 달성', growth: '선수단 성장', overperf: '전력 대비 성과', value: '구단 가치' };
@@ -5681,6 +5760,7 @@ function ending() {
   <p>우승 ${S.titles}회 · 한국시리즈 진출 ${S.ksApp}회 · 가을야구 ${S.psApp}회 · 영구결번 ${S.retNums}명</p>
   <p class="muted">등급 기준(종합 점수): ${BAL.ending.grades.slice(0, 5).map(r => `${r[0]} ${r[1]}점`).join(' · ')}</p>
   <p class="muted">${hallOk ? '이 기록은 구단 기록 보관함에 저장되었습니다.' : '구단 기록 보관함에 저장하지 못했습니다 (브라우저 저장 공간 확인).'}</p>
+  ${legendBox()}
   <div class="row"><button class="go" data-tab="hall">구단 기록 보관함 보기</button><button class="go" data-act="reset2">새 게임</button></div></section>${hist()}`;
 }
 
@@ -5787,6 +5867,8 @@ document.addEventListener('click', e => {
   if (d.claim) { const r = achClaim(d.claim); flash = r.msg; save(); render(); return; }
   if (d.claimall) { const r = achClaimAll(); flash = r.n ? `보상 ${r.n}개를 받았습니다.` : '받을 보상이 없습니다.'; save(); render(); return; }
   if (d.equip) { const [c, id] = d.equip.split('|'), r = profEquip(c, id); flash = r.msg; render(); return; }
+  if (d.legpick) { const id = +d.legpick; if (legSel.has(id)) legSel.delete(id); else if (legSel.size < LEG_RUN_MAX) legSel.add(id); else flash = `전설은 최대 ${LEG_RUN_MAX}명까지 지정할 수 있습니다.`; render(); return; }
+  if (d.legok) { const r = legendDesignate([...legSel]); flash = r.ok ? `${r.list.map(x => x.name).join(', ')} 선수를 영구 결번 전설로 지정했습니다.` : r.why; legSel.clear(); render(); return; }
   if (d.hall) { hallOpen = hallOpen === d.hall ? null : d.hall; render(); return; }
   if (d.halldel) { if (confirmId === 'h' + d.halldel) { hallWrite(hallLoad().filter(x => x.id !== d.halldel)); confirmId = null; if (hallOpen === d.halldel) hallOpen = null; } else confirmId = 'h' + d.halldel; render(); return; }
   if (d.setdiff) { setup.diff = d.setdiff; render(); return; }
