@@ -3526,8 +3526,11 @@ function r3frame() {
   }
   // 주자
   const live = new Set();
-  B.forEach((id, i) => { if (!id) return; live.add(id); let r = R3.run.get(id); if (!r) { r = { p: ev && id === ev.batter ? 0 : i + 1 }; R3.run.set(id, r); } r.target = i + 1; r.leaving = false; });
+  // 타구가 나가는 순간 기존 주자도 타자 주자와 함께 출발한다(결과 진루 상태로 곧바로 이동). 타자 본인은 별도 모델이 뛰고 있으므로 제외.
+  const Bn = ev && fx && fx.kind === 'hit' && !fx.replay && fx.bStart && ev.after ? ev.after.map(id => (id && id === ev.batter ? null : id)) : B;
+  Bn.forEach((id, i) => { if (!id) return; live.add(id); let r = R3.run.get(id); if (!r) { r = { p: ev && id === ev.batter ? 0 : i + 1 }; R3.run.set(id, r); } r.target = i + 1; r.leaving = false; });
   const sev2 = ev || LV.flash;
+  if (Bn !== B) B.forEach(id => { if (id && !live.has(id) && !(sev2 && sev2.runs > 0)) live.add(id); }); // 아웃되는 주자는 결과 처리 때까지 제자리에 둠
   for (const [id, r] of R3.run) if (!live.has(id) && !r.leaving) { if (sev2 && sev2.runs > 0) { r.leaving = true; r.target = 4; r.hrRun = sev2.res === 'HR'; } else R3.run.delete(id); }
   let k = 0; R3.labels.forEach(l => (l.visible = false));
   for (const [id, r] of R3.run) {
