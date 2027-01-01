@@ -4786,6 +4786,17 @@ function lgPlay() {
   const mine = slotList().map(e => e ? e.pack : null); if (!mine.some(Boolean)) { lgRes = null; return; }
   const seed = ((Date.now() % 1e9) + ++lgSeedN * 7919) >>> 0; lgRes = { seed, r: acLeague(mine, aiLeague(), seed), mine };
 }
+const LGO_ATTR = { B: ['con', 'pow', 'eye', 'spd', 'def'], P: ['stu', 'ctl', 'brk', 'sta'] };
+function lgoViewBox() {
+  const v = LGO.view, r = LGO.ros, cl = c => esc(c.city + ' ' + c.nick);
+  let h = `<div class="legbox"><h3>${esc(v.nick)} 감독의 연맹 <small class="muted">레이팅 ${v.rating}</small></h3><div class="row"><button class="sm ghost" data-lgoview="close">닫기</button></div>`;
+  if (r) {
+    const ps = r.season.p.map(q => ({ name: q[1], pos: q[2], fp: q[3], age: q[4], lv: q[6], trait: q[7], a: q[11], ovr: rvPlayerOvr(q) })).sort((x, y) => x.lv - y.lv || y.ovr - x.ovr), tn = { autumn: '가을 야구', clutch: '클러치', glass: '유리몸', late: '대기만성' };
+    h += `<p><b>${cl(r.club)}</b> · 팀 전력 ${r.season.ovr} · ${r.grade} ${r.score}점 · 우승 ${r.titles}회</p><div class="row"><button class="sm ghost" data-lgorosx="1">구단 목록으로</button></div>
+    <div class="scroll"><table class="pt"><thead><tr><th>이름</th><th>포지션</th><th class="n">나이</th><th class="n">OVR</th><th>능력치</th><th>특성</th><th>군</th></tr></thead><tbody>${ps.map(p => { const k = LGO_ATTR[p.pos === 'B' ? 'B' : 'P']; return `<tr><td>${esc(p.name)}</td><td>${esc(p.pos === 'B' ? (p.fp || '타자') : p.pos)}</td><td class="n">${p.age}</td><td class="n"><b>${p.ovr}</b></td><td class="at">${k.map((f, i) => `<span class="gr" title="${ATTR_N[f]} ${p.a[i]}">${ATTR_N[f][0]}<b class="g${grade(p.a[i])}">${grade(p.a[i])}</b></span>`).join('')}</td><td>${p.trait ? esc(tn[p.trait] || '') : ''}</td><td>${p.lv === 1 ? '1군' : '2군'}</td></tr>`; }).join('')}</tbody></table></div>`;
+  } else h += `<p class="muted">구단을 고르면 선수 명단과 능력치를 볼 수 있습니다.</p><div class="scroll"><table class="st"><thead><tr><th class="n">번호</th><th>구단</th><th class="n">전력</th><th class="n">점수</th><th></th></tr></thead><tbody>${v.slots.map(s => `<tr><td class="n">${s.i + 1}</td><td>${cl(s.club)}</td><td class="n">${s.ovr}</td><td class="n">${s.grade} ${s.score}</td><td><button class="sm" data-lgoros="${esc(v.lid)}|${s.i}" ${LGO.busy ? 'disabled' : ''}>명단</button></td></tr>`).join('')}</tbody></table></div>`;
+  return h + '</div>';
+}
 function lgoBox() {
   if (!onAvail()) return `<div class="card legbox"><h3>온라인 대전</h3><p class="muted">이 화면(claude.ai 안)에서는 외부 서버에 접속할 수 없어 온라인 대전을 할 수 없습니다. 공개 게임 사이트에서 이용해 주세요.</p></div>`;
   const id = lgoId(); if (!id) return `<div class="card legbox"><h3>온라인 대전</h3><p class="muted">다른 유저와 붙으려면 '라이벌 구단'에서 공유를 켜야 합니다. 공유를 켠 프로필만 구단 슬롯이 서버에 올라가고, 슬롯이 올라가야 대전할 수 있습니다.</p>${S ? '<div class="row"><button class="go" data-tab="rival">라이벌 구단 열기</button></div>' : '<p class="muted">게임을 시작한 뒤 메뉴의 라이벌 구단에서 켤 수 있습니다.</p>'}</div>`;
@@ -4793,17 +4804,18 @@ function lgoBox() {
   if (!me) return `<div class="card legbox"><h3>온라인 대전</h3>${err}<p class="muted">${busy ? '불러오는 중…' : '서버 상태를 불러오지 못했습니다.'}</p>${busy ? '' : '<div class="row"><button class="sm" data-tab="league">다시 불러오기</button></div>'}</div>`;
   let h = `<div class="card legbox"><h3>온라인 대전</h3>${err}<p>레이팅 <b>${me.rating}</b> · ${me.w}승 ${me.l}패 ${me.d}무 · 서버에 올라간 슬롯 ${me.slots}/${SLOT_N}</p>`;
   if (!me.public) {
-    h += `<p class="muted">내 연맹을 공개하면 다른 유저가 나에게 도전할 수 있고, 나도 도전할 수 있습니다.</p>` + (confirmId === 'lgopub'
-      ? `<div class="oncard"><p><b>공개되는 것</b>: 닉네임, 레이팅, 전적, 슬롯 수와 평균 전력 요약<br><b>공개되지 않는 것</b>: 선수 이름·능력치·로스터. 상대에게는 경기 점수만 보입니다.<br>언제든 비공개로 바꿀 수 있습니다.</p><div class="row"><button class="go" data-lgopub="on">동의하고 공개</button><button class="sm ghost" data-lgono="1">취소</button></div></div>`
+    h += `<p class="muted">내 연맹을 공개하면 다른 유저가 나에게 도전하고 내 구단의 선수 명단을 볼 수 있으며, 나도 같은 일을 할 수 있습니다.</p>` + (confirmId === 'lgopub'
+      ? `<div class="oncard"><p><b>공개되는 것</b>: 닉네임, 레이팅, 전적, 구단 슬롯의 구단 이름·전력과 <b>선수 이름·포지션·나이·능력치(8년 차 로스터)</b>. 공개한 다른 유저도 내 연맹을 볼 수 있습니다.<br><b>공개되지 않는 것</b>: 계정 정보, 내 컴퓨터의 저장 파일, 슬롯에 넣지 않은 기록.<br>언제든 비공개로 바꿀 수 있고, 비공개로 바꾸면 그 순간부터 보이지 않습니다.</p><div class="row"><button class="go" data-lgopub="on">동의하고 공개</button><button class="sm ghost" data-lgono="1">취소</button></div></div>`
       : `<div class="row"><button class="go" data-lgopub="on" ${me.slots && !busy ? '' : 'disabled'}>내 연맹 공개하기</button></div>${me.slots ? '' : '<p class="muted">서버에 올라간 슬롯이 없습니다. 엔딩에서 슬롯을 저장하면 자동으로 올라갑니다.</p>'}`);
   } else {
     h += `<div class="row"><button class="go" data-lgofind="1" ${busy ? 'disabled' : ''}>${LGO.list ? '상대 다시 찾기' : '상대 찾기'}</button><button class="sm ghost" data-lgopub="off">비공개로 바꾸기</button></div>`;
-    if (LGO.list) h += LGO.list.length ? `<div class="scroll"><table class="st"><thead><tr><th>감독</th><th class="n">레이팅</th><th class="n">슬롯</th><th class="n">평균 전력</th><th class="n">전적</th><th></th></tr></thead><tbody>${LGO.list.map(o => `<tr><td>${esc(o.nick)}</td><td class="n">${o.rating}</td><td class="n">${o.n}/${SLOT_N}</td><td class="n">${o.ovr}</td><td class="n">${o.w}-${o.l}-${o.d}</td><td><button class="sm" data-lgochal="${esc(o.lid)}" ${busy ? 'disabled' : ''}>도전</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">지금 도전할 수 있는 상대가 없습니다. 다른 유저가 연맹을 공개하면 나타납니다.</p>';
+    if (LGO.list) h += LGO.list.length ? `<div class="scroll"><table class="st"><thead><tr><th>감독</th><th class="n">레이팅</th><th class="n">슬롯</th><th class="n">평균 전력</th><th class="n">전적</th><th></th></tr></thead><tbody>${LGO.list.map(o => `<tr><td>${esc(o.nick)}</td><td class="n">${o.rating}</td><td class="n">${o.n}/${SLOT_N}</td><td class="n">${o.ovr}</td><td class="n">${o.w}-${o.l}-${o.d}</td><td><button class="sm ghost" data-lgoview="${esc(o.lid)}" ${busy ? 'disabled' : ''}>명단</button> <button class="sm" data-lgochal="${esc(o.lid)}" ${busy ? 'disabled' : ''}>도전</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">지금 도전할 수 있는 상대가 없습니다. 다른 유저가 연맹을 공개하면 나타납니다.</p>';
   }
+  if (LGO.view) h += lgoViewBox();
   if (LGO.cur) h += `<p class="big">${esc(LGO.cur)}</p>`;
   const m = LGO.m; if (m) {
     const done = m.state === 'done', mine = slotList();
-    h += `<h3>${esc(m.opp)} 감독과의 대전</h3>` + (m.state === 'void' ? '<p class="muted">대전 중에 슬롯이 바뀌어 취소되었습니다. 다시 도전해 주세요.</p>' : `${done ? `<p class="big">${m.outcome === 'a' ? '내 연맹 승리!' : m.outcome === 'b' ? '상대 연맹 승리' : '무승부'} · 시리즈 ${m.sa}승 ${m.sb}패 · 레이팅 ${m.rd >= 0 ? '+' : ''}${m.rd}</p><p class="muted">총 득점 ${m.runsA} 대 ${m.runsB}${m.sa === m.sb ? ' (시리즈가 같아 득실로 가림)' : ''} · 상대 로스터는 공개되지 않습니다.</p>` : ''}<div class="scroll"><table class="st"><thead><tr><th class="n">번호</th><th>내 구단</th><th class="n">결과</th><th>경기 점수</th></tr></thead><tbody>${m.series.map(x => `<tr><td class="n">${x.i + 1}</td><td>${mine[x.i] ? esc(mine[x.i].pack.club.city + ' ' + mine[x.i].pack.club.nick) : '-'}</td><td class="n"><b>${x.a}:${x.b}</b> ${x.a > x.b ? '승' : '패'}</td><td>${x.games.map(g => g[0] + '-' + g[1]).join(' · ')}</td></tr>`).join('')}</tbody></table></div>`);
+    h += `<h3>${esc(m.opp)} 감독과의 대전</h3>` + (m.state === 'void' ? '<p class="muted">대전 중에 슬롯이 바뀌어 취소되었습니다. 다시 도전해 주세요.</p>' : `${done ? `<p class="big">${m.outcome === 'a' ? '내 연맹 승리!' : m.outcome === 'b' ? '상대 연맹 승리' : '무승부'} · 시리즈 ${m.sa}승 ${m.sb}패 · 레이팅 ${m.rd >= 0 ? '+' : ''}${m.rd}</p><p class="muted">총 득점 ${m.runsA} 대 ${m.runsB}${m.sa === m.sb ? ' (시리즈가 같아 득실로 가림)' : ''}</p>` : ''}<div class="scroll"><table class="st"><thead><tr><th class="n">번호</th><th>내 구단</th><th>상대 구단</th><th class="n">결과</th><th>경기 점수</th></tr></thead><tbody>${m.series.map(x => `<tr><td class="n">${x.i + 1}</td><td>${mine[x.i] ? esc(mine[x.i].pack.club.city + ' ' + mine[x.i].pack.club.nick) : '-'}</td><td>${x.oc ? esc(x.oc) : '-'}</td><td class="n"><b>${x.a}:${x.b}</b> ${x.a > x.b ? '승' : '패'}</td><td>${x.games.map(g => g[0] + '-' + g[1]).join(' · ')}</td></tr>`).join('')}</tbody></table></div>`);
   }
   if (me.matches && me.matches.length) h += `<h3>최근 대전</h3><div class="scroll"><table class="st"><thead><tr><th>상대</th><th class="n">결과</th><th class="n">레이팅</th></tr></thead><tbody>${me.matches.map(x => `<tr><td>${esc(x.opp)}</td><td class="n">${x.state === 'done' ? (x.outcome === 'a' ? '승' : x.outcome === 'b' ? '패' : '무') + ` ${x.sa}:${x.sb}` : x.state === 'void' ? '취소' : '진행 중'}</td><td class="n">${x.state === 'done' ? (x.rd >= 0 ? '+' : '') + x.rd : '-'}</td></tr>`).join('')}</tbody></table></div>`;
   return h + '</div>';
@@ -5148,7 +5160,7 @@ async function slotSync() {
 }
 async function slotRemote(i) { const id = onAvail() && onId(); if (id && id.share) { const r = await onApi('DELETE', `/v1/slots/${i}`, null, id); if (!r.ok && onLater(r)) onFail(); } }
 // ---- 10 vs 10 온라인 연맹 대전 (서버가 경기를 직접 돌림). 공유를 켠 프로필만 ----
-const LGO = { me: null, list: null, busy: '', msg: '', m: null, cur: '' };
+const LGO = { me: null, list: null, busy: '', msg: '', m: null, cur: '', view: null, ros: null };
 const lgoId = () => { const id = onAvail() && onId(); return id && id.share ? id : null; };
 const lgoShow = () => { if (tab === 'league') render(); };
 async function lgoCall(method, path, body) { const id = lgoId(); if (!id) { LGO.msg = '라이벌 공유를 켠 프로필만 온라인 대전을 할 수 있습니다.'; return null; } const r = await onApi(method, path, body, id); if (!r.ok) { LGO.msg = r.code === 'net' ? '서버에 연결하지 못했습니다.' : r.msg; return null; } LGO.msg = ''; return r.data; }
@@ -5158,6 +5170,8 @@ async function lgoLoad(force) {
 }
 async function lgoPublic(on) { if (!lgoId() || LGO.busy) return; LGO.busy = 'pub'; lgoShow(); try { await slotSync(); const r = await lgoCall('PUT', '/v1/league/public', { public: !!on }); if (r) { LGO.me = r; LGO.list = null; } } finally { LGO.busy = ''; lgoShow(); } }
 async function lgoFind() { if (!lgoId() || LGO.busy) return; LGO.busy = 'find'; lgoShow(); try { const r = await lgoCall('GET', '/v1/league/opponents'); if (r) LGO.list = Array.isArray(r.list) ? r.list.slice(0, 8) : []; } finally { LGO.busy = ''; lgoShow(); } }
+async function lgoView(lid) { if (!lgoId() || LGO.busy) return; LGO.busy = 'view'; LGO.ros = null; lgoShow(); try { const r = await lgoCall('GET', '/v1/league/opp/' + lid); if (r) LGO.view = r; } finally { LGO.busy = ''; lgoShow(); } }
+async function lgoRoster(lid, i) { if (!lgoId() || LGO.busy) return; LGO.busy = 'roster'; lgoShow(); try { const r = await lgoCall('GET', `/v1/league/opp/${lid}/${i}`); if (r && r.season && Array.isArray(r.season.p)) LGO.ros = r; } finally { LGO.busy = ''; lgoShow(); } }
 async function lgoChallenge(lid) {
   if (!lgoId() || LGO.busy) return; LGO.busy = 'match'; LGO.m = null; LGO.cur = '도전장을 보내는 중…'; lgoShow();
   try {
@@ -6144,6 +6158,9 @@ document.addEventListener('click', e => {
   if (d.lgplay) { lgPlay(); render(); return; }
   if (d.lgopub) { if (d.lgopub === 'on') { if (confirmId === 'lgopub') { confirmId = null; lgoPublic(true); } else confirmId = 'lgopub'; } else { confirmId = null; lgoPublic(false); } render(); return; }
   if (d.lgofind) { lgoFind(); return; }
+  if (d.lgoview) { if (d.lgoview === 'close') { LGO.view = null; LGO.ros = null; render(); } else lgoView(d.lgoview); return; }
+  if (d.lgoros) { const [l, i] = d.lgoros.split('|'); lgoRoster(l, +i); return; }
+  if (d.lgorosx) { LGO.ros = null; render(); return; }
   if (d.lgochal) { lgoChallenge(d.lgochal); return; }
   if (d.lgono) { confirmId = null; render(); return; }
   if (d.slotsave) { const r = slotWrite(d.slotsave === 'over'); if (r.ok && typeof slotSync === 'function') slotSync(); flash = r.ok ? (r.replaced ? '슬롯에 덮어썼습니다. 직전 기록은 구단 기록 보관함에서 한 번 되돌릴 수 있습니다.' : '구단 슬롯에 저장했습니다.') : r.msg; render(); return; }
