@@ -1862,6 +1862,7 @@ function profLoad() {
   if (!o.done || typeof o.done !== 'object' || Array.isArray(o.done)) o.done = {};
   if (!o.equip || typeof o.equip !== 'object' || Array.isArray(o.equip)) o.equip = {};
   if (!Array.isArray(o.legends)) o.legends = [];
+  if (!o.slots || typeof o.slots !== 'object' || Array.isArray(o.slots)) o.slots = {};
   o.v = 1; PRF = o; PRF_AP = null; PRF_EQ = {}; return o;
 }
 function profSave() { return PRF ? PRF_IO.set(JSON.stringify(PRF)) : false; }
@@ -2006,6 +2007,59 @@ function legendDesignate(ids) {
   if (!profSave()) return { ok: false, why: '브라우저 저장 공간에 저장하지 못했습니다.' };
   S.legends = snaps.map(x => x.key); if (typeof save === 'function') save(); return { ok: true, list: snaps };
 }
+
+// 구단 슬롯: 10개 구단 각각에 '8년 육성을 마친 최종 구단 스냅샷' 1개를 프로필에 영구 저장한다.
+// 더 좋은 기록이 나오면 유저가 직접 덮어쓸지 고른다(점수가 높으면 '덮어쓰기'가 기본 선택일 뿐 자동으로 바꾸지 않는다).
+// 덮어쓰기 직전 기록은 슬롯당 1개를 한 번 되돌릴 수 있게 보관한다. 경기 결과·능력치에는 관여하지 않는다.
+// 저장 자료는 라이벌 구단과 같은 형식(rvCheckPack)이라, 다음 단계의 연맹 대전이 그대로 읽는다.
+const SLOT_N = 10;
+
+function slotsRaw() { const P = profLoad(); if (!P.slots || typeof P.slots !== 'object' || Array.isArray(P.slots)) P.slots = {}; return P.slots; }
+// 불러온 값은 믿지 않고 다시 검사한다(저장 파일을 직접 고쳤거나 옛 형식일 수 있음). 통과한 값만 새 객체로 돌려준다.
+function slotClean(e) {
+  if (!e || typeof e !== 'object') return null;
+  const c = rvCheckPack(e.pack); if (!c.ok || !c.data.seasons[RV_YEARS]) return null;
+  const n = (x, a, b) => Number.isFinite(x) ? Math.max(a, Math.min(b, x)) : 0;
+  return { pack: c.data, score: n(e.score, 0, 100), grade: typeof e.grade === 'string' ? e.grade.slice(0, 3) : '-', titles: n(e.titles | 0, 0, 8), at: n(e.at, 0, 9e15), bal: c.data.bal };
+}
+// 슬롯 10칸 (칸 번호 = 구단 번호 0~9). 비어 있거나 검사에 실패한 칸은 null
+function slotList() { const raw = slotsRaw(); return Array.from({ length: SLOT_N }, (_, i) => slotClean(raw[i])); }
+function slotPrev(i) { const raw = slotsRaw(), e = raw[i]; return e && e.prev ? slotClean(e.prev) : null; }
+const slotCount = () => slotList().filter(Boolean).length;
+
+// 이번 게임의 최종 구단(8년 차 로스터 + 시즌 성적)을 슬롯 형식으로 만든다. 8년을 끝까지 마친 게임만 가능
+function slotCurrent() {
+  if (!S || !legendEnded() || S.over === 'bankrupt') return null;
+  const log = rvState().log[RV_YEARS]; if (!log) return null;
+  const t = S.teams[S.my], cur = profCurName(), club = { city: t.city, nick: t.nick, color: t.color, park: S.my };
+  const cid = 'c_' + ((S.simSeed >>> 0).toString(36) + 'x' + S.my.toString(36)).padStart(8, '0').slice(0, 32);
+  const c = rvCheckPack({ fmt: RV_FMT, bal: RV_BAL, cid, club, owner: cur, diff: S.diff, seasons: { [RV_YEARS]: log } }); if (!c.ok) return { bad: c.msg };
+  const es = endingScore();
+  return { pack: c.data, score: Math.round(es.score * 10) / 10, grade: es.grade, titles: S.titles | 0, at: Date.now(), bal: c.data.bal };
+}
+const profCurName = () => { try { const a = typeof accCur === 'function' ? accCur() : null; const n = a && a.name; return n && rvCheckNick(n) ? n : '감독'; } catch (e) { return '감독'; } };
+
+// 저장 화면용: 이번 기록과 같은 구단의 기존 슬롯을 나란히. better = 이번 점수가 더 높음(기본 선택만 정함)
+function slotCompare() {
+  const cur = slotCurrent(); if (!cur) return null; if (cur.bad) return { ok: false, msg: cur.bad };
+  const old = slotList()[S.my]; return { ok: true, i: S.my, cur, old, better: !old || cur.score > old.score, saved: !!(S.slotSaved && S.slotSaved.includes(S.my)) };
+}
+// 저장: replace=true 이면 기존 슬롯을 덮어쓴다(직전 기록은 1개 보관). 기존 슬롯이 있는데 replace가 아니면 아무것도 바꾸지 않는다.
+function slotWrite(replace) {
+  const cmp = slotCompare(); if (!cmp) return { ok: false, msg: '8시즌을 끝까지 마친 구단만 슬롯에 저장할 수 있습니다.' }; if (!cmp.ok) return { ok: false, msg: cmp.msg };
+  if (cmp.saved) return { ok: false, msg: '이 게임의 기록은 이미 슬롯에 저장했습니다.' };
+  if (cmp.old && !replace) return { ok: false, msg: '기존 기록을 그대로 두었습니다.' };
+  const raw = slotsRaw(), e = Object.assign({}, cmp.cur); if (cmp.old) e.prev = cmp.old;
+  raw[cmp.i] = e; if (!profSave()) { if (cmp.old) raw[cmp.i] = Object.assign({}, cmp.old, { prev: slotPrev(cmp.i) || undefined }); return { ok: false, msg: '브라우저 저장 공간에 저장하지 못했습니다.' }; }
+  (S.slotSaved = S.slotSaved || []).push(cmp.i); if (typeof save === 'function') save();
+  return { ok: true, i: cmp.i, replaced: !!cmp.old };
+}
+// 덮어쓰기 직후 한 번만: 직전 기록으로 되돌린다(되돌리면 방금 기록이 직전 기록 자리로 옮겨 가 다시 되돌릴 수 있음)
+function slotUndo(i) {
+  const raw = slotsRaw(), e = slotClean(raw[i]), pv = slotPrev(i); if (!e || !pv) return { ok: false, msg: '되돌릴 이전 기록이 없습니다.' };
+  raw[i] = Object.assign({}, pv, { prev: e }); if (!profSave()) return { ok: false, msg: '브라우저 저장 공간에 저장하지 못했습니다.' }; return { ok: true };
+}
+function slotDelete(i) { const raw = slotsRaw(); if (!raw[i]) return false; delete raw[i]; return profSave(); }
 
 // ===== 라이벌 구단 데이터 형식: 만들기 · 검사 · 되돌리기 =====
 // 게임과 서버가 이 파일을 똑같이 씁니다. 그래서 게임 상태(S)·난수·화면·다른 파일의 값을 읽지 않는 순수 함수만 둡니다.
@@ -4616,6 +4670,11 @@ function hallCard(e) {
   ${open ? `<div class="scroll"><table class="st"><thead><tr><th class="n">시즌</th><th class="n">성적</th><th class="n">순위</th><th>가을야구</th><th class="n">구단 가치</th><th>우승팀</th></tr></thead><tbody>${e.hist.map(h => `<tr><td class="n">${h.y}</td><td class="n">${h.w}-${h.l}</td><td class="n">${h.rank}</td><td>${esc(h.reach)}</td><td class="n">${won(h.value)}</td><td>${esc(h.champ)}</td></tr>`).join('')}</tbody></table></div>
   ${e.aw.length ? `<div class="scroll"><table class="st"><thead><tr><th class="n">시즌</th><th>MVP</th><th>신인왕</th><th class="n">우리 팀 수상</th></tr></thead><tbody>${e.aw.map(h => `<tr><td class="n">${h.y}</td><td>${esc(h.mvp)}</td><td>${esc(h.roy)}</td><td class="n">${h.mine}개</td></tr>`).join('')}</tbody></table></div>` : ''}` : ''}</section>`;
 }
+function slotGrid() {
+  const L = slotList(), n = L.filter(Boolean).length;
+  return `<section class="card legbox"><h2>구단 슬롯 ${n}/${SLOT_N}</h2><p class="muted">구단마다 8년 육성을 마친 최종 기록 1개를 보관합니다. 10칸이 모두 차면 10개 구단 연맹이 됩니다.</p>
+  ${L.map((e, i) => { const pv = slotPrev(i), del = confirmId === 's' + i; return `<div class="legc${e ? ' on' : ''}"><div class="legno">${i + 1}</div><div class="legb">${e ? `<b>${slotLine(e)}</b>` : `<b>${esc(RV_CITY[i])}</b> <small class="muted">비어 있음</small>`}${e ? `<p class="row"><button class="sm ghost" data-slotdel="${i}">${del ? '정말 삭제' : '삭제'}</button>${pv ? `<button class="sm ghost" data-slotundo="${i}">직전 기록으로 되돌리기</button>` : ''}</p>` : ''}</div></div>`; }).join('')}</section>`;
+}
 function legendGallery() {
   const L = legendList(); if (!L.length) return '';
   return `<section class="card legbox"><h2>영구 결번 · 전설의 선수</h2>${L.map(x => `<p class="muted">${esc(x.club)} · ${CFG.years}년 여정 종료</p>${legendCard(x)}`).join('')}</section>`;
@@ -4623,7 +4682,7 @@ function legendGallery() {
 function hallScreen() {
   const a = hallLoad(), back = S ? 'menu' : 'title';
   return `<section class="start scene" ${sceneStyle('title')}><button class="back" data-tab="${back}">◀ ${S ? '메인 메뉴' : '타이틀'}</button>
-  <div class="card"><h2>구단 기록 보관함</h2><p class="muted">${a.length ? `8시즌을 마칠 때마다 자동으로 저장됩니다. 최근 ${HALL_MAX}개까지 보관하고, 새 게임을 시작해도 남습니다.` : '아직 저장된 기록이 없습니다. 8시즌을 마치면 구단 기록이 이곳에 자동으로 저장됩니다.'}</p></div>${legendGallery()}${a.map(hallCard).join('')}</section>`;
+  <div class="card"><h2>구단 기록 보관함</h2><p class="muted">${a.length ? `8시즌을 마칠 때마다 자동으로 저장됩니다. 최근 ${HALL_MAX}개까지 보관하고, 새 게임을 시작해도 남습니다.` : '아직 저장된 기록이 없습니다. 8시즌을 마치면 구단 기록이 이곳에 자동으로 저장됩니다.'}</p></div>${slotGrid()}${legendGallery()}${a.map(hallCard).join('')}</section>`;
 }
 
 
@@ -5756,6 +5815,16 @@ function legendCard(L, pick) {
   const t = L.pos === 'B' ? '타자' : '투수', top = Object.entries(L.a).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => `${ATTR_N[k]} ${v}`).join(' · ');
   return `<div class="legc${pick === true ? ' on' : ''}"><div class="legno">${L.no}</div><div class="legb"><b>${esc(L.name)}</b> <small>${t} · 우리 구단 ${L.years}시즌 · 전성기 ${L.peak}</small><p>${esc(careerLine(L.career))}</p><p class="muted">${top}${L.awards && L.awards.length ? ` · ${esc(L.awards.slice(-2).join(', '))}` : ''}</p></div></div>`;
 }
+const slotLine = e => `${esc(e.pack.club.city)} ${esc(e.pack.club.nick)} · ${e.grade} ${e.score}점 · 전력 ${e.pack.seasons[RV_YEARS].ovr} · 우승 ${e.titles}회 · ${BAL.difficulty[e.pack.diff].name}`;
+function slotBox() {
+  const c = slotCompare(); if (!c) return ''; if (!c.ok) return `<div class="legbox"><h3>구단 슬롯</h3><p class="muted">${esc(c.msg)}</p></div>`;
+  const nm = `${esc(c.cur.pack.club.city)} ${esc(c.cur.pack.club.nick)}`;
+  if (c.saved) return `<div class="legbox"><h3>구단 슬롯</h3><p>이 구단(${nm})의 기록을 슬롯에 저장했습니다.</p><p class="muted">저장한 구단 ${slotCount()}/${SLOT_N}개 · 구단 기록 보관함에서 모아 볼 수 있습니다.</p></div>`;
+  if (!c.old) return `<div class="legbox"><h3>구단 슬롯 저장</h3><p class="muted">${nm} 슬롯이 비어 있습니다. 이 구단의 8년 기록을 저장해 두면 다른 구단 기록과 함께 10개 구단 연맹을 이룰 수 있습니다.</p><div class="legc on"><div class="legb"><b>이번 기록</b><p>${slotLine(c.cur)}</p></div></div><div class="row"><button class="go" data-slotsave="new">슬롯에 저장</button></div></div>`;
+  return `<div class="legbox"><h3>구단 슬롯 저장</h3><p class="muted">${nm} 슬롯에는 이미 기록이 있습니다. 어느 쪽을 남길지 직접 고르세요${c.better ? ' (이번 점수가 더 높습니다)' : ' (기존 점수가 같거나 더 높습니다)'}.</p>
+  <div class="legc${c.better ? ' on' : ''}"><div class="legb"><b>이번 기록</b><p>${slotLine(c.cur)}</p></div></div><div class="legc${c.better ? '' : ' on'}"><div class="legb"><b>저장된 기록</b><p>${slotLine(c.old)}</p></div></div>
+  <div class="row"><button class="go" data-slotsave="over">이번 기록으로 덮어쓰기</button><button class="go" data-slotsave="keep">기존 기록 유지</button></div></div>`;
+}
 function legendBox() {
   if (!legendEnded()) return '';
   if (S.legends && S.legends.length) { const mine = legendList().filter(x => S.legends.includes(x.key)); return `<div class="legbox"><h3>영구 결번 · 전설</h3>${mine.map(x => legendCard(x)).join('')}<p class="muted">전설은 프로필에 영구 보관되어 새 게임을 시작해도 남습니다.</p></div>`; }
@@ -5774,6 +5843,7 @@ function ending() {
   <p>우승 ${S.titles}회 · 한국시리즈 진출 ${S.ksApp}회 · 가을야구 ${S.psApp}회 · 영구결번 ${S.retNums}명</p>
   <p class="muted">등급 기준(종합 점수): ${BAL.ending.grades.slice(0, 5).map(r => `${r[0]} ${r[1]}점`).join(' · ')}</p>
   <p class="muted">${hallOk ? '이 기록은 구단 기록 보관함에 저장되었습니다.' : '구단 기록 보관함에 저장하지 못했습니다 (브라우저 저장 공간 확인).'}</p>
+  ${slotBox()}
   ${legendBox()}
   <div class="row"><button class="go" data-tab="hall">구단 기록 보관함 보기</button><button class="go" data-act="reset2">새 게임</button></div></section>${hist()}`;
 }
@@ -5881,6 +5951,9 @@ document.addEventListener('click', e => {
   if (d.claim) { const r = achClaim(d.claim); flash = r.msg; save(); render(); return; }
   if (d.claimall) { const r = achClaimAll(); flash = r.n ? `보상 ${r.n}개를 받았습니다.` : '받을 보상이 없습니다.'; save(); render(); return; }
   if (d.equip) { const [c, id] = d.equip.split('|'), r = profEquip(c, id); flash = r.msg; render(); return; }
+  if (d.slotsave) { const r = slotWrite(d.slotsave === 'over'); flash = r.ok ? (r.replaced ? '슬롯에 덮어썼습니다. 직전 기록은 구단 기록 보관함에서 한 번 되돌릴 수 있습니다.' : '구단 슬롯에 저장했습니다.') : r.msg; render(); return; }
+  if (d.slotundo) { const r = slotUndo(+d.slotundo); flash = r.ok ? '직전 기록으로 되돌렸습니다.' : r.msg; render(); return; }
+  if (d.slotdel) { if (confirmId === 's' + d.slotdel) { slotDelete(+d.slotdel); confirmId = null; } else confirmId = 's' + d.slotdel; render(); return; }
   if (d.legpick) { const id = +d.legpick; if (legSel.has(id)) legSel.delete(id); else if (legSel.size < LEG_RUN_MAX) legSel.add(id); else flash = `전설은 최대 ${LEG_RUN_MAX}명까지 지정할 수 있습니다.`; render(); return; }
   if (d.legok) { const r = legendDesignate([...legSel]); flash = r.ok ? `${r.list.map(x => x.name).join(', ')} 선수를 영구 결번 전설로 지정했습니다.` : r.why; legSel.clear(); render(); return; }
   if (d.hall) { hallOpen = hallOpen === d.hall ? null : d.hall; render(); return; }
