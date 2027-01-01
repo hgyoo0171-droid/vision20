@@ -1303,7 +1303,7 @@ function postMonth(m) {
   if (!S.event && R() < 0.45) queueEvent('season');
 }
 function onStove() {
-  makeCoachPool();
+  makeCoachPool(); legendGuestEnter();
   const story = { 3: 'story5', 5: 'story10', 7: 'story15', [CFG.years]: 'story20' }[S.year];
   if (story) S.event = { id: story }; else if (R() < 0.75) queueEvent('stove');
 }
@@ -2028,6 +2028,22 @@ function legendDesignate(ids) {
   S.legends = snaps.map(x => x.key); if (typeof save === 'function') save(); return { ok: true, list: snaps };
 }
 
+// ---- 다른 유저의 전설 카드 (3단계): 서버에서 받아 둔 공개 전설이 FA 시장에 한 명씩 나옵니다 ----
+// 받은 카드는 저장 파일(S.legendPool)에 들어가서, 그 뒤의 경기 결과는 네트워크와 상관없이 같습니다. 카드 한 장은 전력 상한이 있어 게임 밸런스를 깨지 않습니다.
+const LG_GUEST_CAP = 74;
+function legendGuest(c) { // 공개 자료(rvCheckLegend 통과분)로 베테랑 FA 선수 하나를 만듭니다
+  const target = clamp(Math.round(c.peak * 0.9), 52, LG_GUEST_CAP), age = clamp(c.age + 2, 31, 38);
+  const p = makePlayer(c.pos, age, target, target); p.name = c.name; p.trait = c.trait || null; p.guest = { owner: c.owner || '', club: c.club, no: c.no, years: c.years, ovr: c.ovr };
+  p.peak = ovr(p); return p;
+}
+function legendGuestEnter() { // 새 시즌 스토브리그마다 카드 한 장을 FA 시장에 올림 (2년 차부터)
+  if (!S || S.year < 2 || !Array.isArray(S.legendPool) || !S.legendPool.length) return null;
+  const c = rvCheckLegend(S.legendPool[0]); const raw = S.legendPool.shift(); if (!c) return null; c.owner = typeof raw.owner === 'string' && rvCheckNick(raw.owner) ? raw.owner : '';
+  const p = legendGuest(c); p.formerTeam = -1; S.faPool.push(p.id);
+  news('FA', `${c.owner ? c.owner + ' 감독 구단' : '다른 구단'}의 전설 ${p.name}(${posName(p)}, 등번호 ${c.no}, OVR ${ovr(p)})${jp(p.name, '이')} FA 시장에 나왔습니다. ${c.club}에서 ${c.years}년을 뛴 선수입니다.`);
+  return p;
+}
+
 // 구단 슬롯: 10개 구단 각각에 '8년 육성을 마친 최종 구단 스냅샷' 1개를 프로필에 영구 저장한다.
 // 더 좋은 기록이 나오면 유저가 직접 덮어쓸지 고른다(점수가 높으면 '덮어쓰기'가 기본 선택일 뿐 자동으로 바꾸지 않는다).
 // 덮어쓰기 직전 기록은 슬롯당 1개를 한 번 되돌릴 수 있게 보관한다. 경기 결과·능력치에는 관여하지 않는다.
@@ -2270,6 +2286,15 @@ function rvCheckPack(raw) {
 }
 // 옛 형식을 지금 형식으로 바꿉니다. 형식을 올릴 때 여기에 단계별 변환을 추가하세요. 모르는 형식은 null
 function rvUpgrade(o) { return o.fmt === RV_FMT ? o : null; }
+
+// 전설 카드 검사 (서버와 게임이 같이 씀): 다른 유저 시장에 나올 전설의 공개 자료. 능력치는 싣지 않고 이름·포지션·나이·전력·특성·구단·번호·활약 햇수만 받음
+function rvCheckLegend(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  if (typeof o.k !== 'string' || !/^[0-9a-z:_-]{3,32}$/.test(o.k) || !rvCheckNick(o.name) || !['B', 'SP', 'RP'].includes(o.pos)) return null;
+  if (!rvInt(o.age, 18, 50) || !rvInt(o.ovr, 20, 99) || !rvInt(o.peak, 20, 99) || !rvInt(o.no, 1, 99) || !rvInt(o.years, 1, 8)) return null;
+  if (o.trait != null && !RV_TRAIT.includes(o.trait)) return null; if (typeof o.club !== 'string' || !o.club.length || o.club.length > 24 || /[<>&"']/.test(o.club)) return null;
+  return { k: o.k, name: o.name, pos: o.pos, age: o.age, ovr: o.ovr, peak: o.peak, no: o.no, years: o.years, trait: o.trait || null, club: o.club };
+}
 
 // ===== 라이벌 구단: 저장 영역과 내 구단 연차 기록 =====
 // S.rv = { v, on, slots, mine, log }. log는 내 구단의 연차별 개막 로스터이며 이 기기의 저장 파일에 있고, 공유를 켠 경우에만 ui/online.js가 서버로 보냅니다.
@@ -4871,7 +4896,8 @@ function slotGrid() {
 }
 function legendGallery() {
   const L = legendList(); if (!L.length) return '';
-  return `<section class="card legbox"><h2>영구 결번 · 전설의 선수</h2>${L.map(x => `<p class="muted">${esc(x.club)} · ${CFG.years}년 여정 종료</p>${legendCard(x)}`).join('')}</section>`;
+  const pubOn = !!profLoad().legendPub, share = typeof lgoId === 'function' && lgoId(); const tg = `<div class="oncard"><p>내 전설을 다른 유저의 FA 시장에 나오게 하기: <b>${pubOn ? '켜짐' : '꺼짐'}</b></p><p class="muted">켜면 전설의 이름·포지션·나이·전력·특성·구단 이름·번호·뛴 햇수가 서버에 올라가고, 다른 유저가 2년 차부터 한 명씩 FA 시장에서 만날 수 있습니다. 능력치 세부와 기록은 올라가지 않으며 언제든 끌 수 있습니다. 라이벌 공유를 켠 프로필만 작동합니다${share ? '' : '(지금은 꺼져 있음)'}.</p><button class="sm ghost" data-legpub="${pubOn ? 'off' : 'on'}">${pubOn ? '공개 끄기' : '공개 켜기'}</button></div>`;
+  return `<section class="card legbox"><h2>영구 결번 · 전설의 선수</h2>${tg}${L.map(x => `<p class="muted">${esc(x.club)} · ${CFG.years}년 여정 종료</p>${legendCard(x)}`).join('')}</section>`;
 }
 function hallScreen() {
   const a = hallLoad(), back = S ? 'menu' : 'title';
@@ -5218,7 +5244,17 @@ async function lgoChallenge(lid) {
     LGO.me = await lgoCall('GET', '/v1/league/me') || LGO.me; LGO.list = null;
   } finally { LGO.busy = ''; LGO.cur = ''; lgoShow(); }
 }
-function onTick() { if (!onAvail() || !S || Date.now() < ON.wait) return; onSync(); onRefresh(); slotSync(); } // 저장할 때마다 불림. 할 일이 없으면 바로 끝남
+// ---- 전설 카드: 공개를 켠 프로필만 내 전설을 올리고(LGP.sent로 바뀐 때만), 진행 중인 게임마다 한 번 다른 유저의 전설 3장을 받아 저장 ----
+const LGP = { busy: false, sent: '' };
+async function legSync() {
+  const id = onAvail() && onId(); if (!id || !id.share || LGP.busy || Date.now() < ON.wait) return; LGP.busy = true;
+  try {
+    const P = profLoad(), list = P.legendPub ? legendList().map(x => ({ k: x.key, name: x.name, pos: x.pos, age: x.age, ovr: x.ovr, peak: x.peak, no: x.no, years: x.years, trait: x.trait || null, club: x.club })).filter(x => rvCheckLegend(x)) : [], sig = JSON.stringify(list);
+    if (sig !== LGP.sent && (list.length || LGP.sent || P.legendPubSent)) { const r = await onApi('PUT', '/v1/legends', { list }, id); if (r.ok) { LGP.sent = sig; const had = !!P.legendPubSent; P.legendPubSent = list.length ? 1 : 0; if (had !== !!P.legendPubSent) profSave(); } else if (onLater(r)) { onFail(); return; } }
+    if (S && !S.legendAsked && !S.over) { S.legendAsked = 1; const r = await onApi('GET', '/v1/legends/pool', null, id); if (r.ok && Array.isArray(r.data.list)) { S.legendPool = r.data.list.filter(x => rvCheckLegend(x)).map(x => Object.assign(rvCheckLegend(x), { owner: typeof x.owner === 'string' ? x.owner : '' })).slice(0, 3); if (typeof save === 'function') save(); } else S.legendAsked = 0; }
+  } finally { LGP.busy = false; }
+}
+function onTick() { if (!onAvail() || !S || Date.now() < ON.wait) return; onSync(); onRefresh(); slotSync(); legSync(); } // 저장할 때마다 불림. 할 일이 없으면 바로 끝남
 
 // ---- 공유 관리 ----
 const onOpen = () => { if (!onAvail()) return; onFind(); onMine(); onLoadRec(); };
@@ -5952,7 +5988,7 @@ function homeMain() {
 }
 function faCard(p, own) {
   const offers = ensureOffers(p), T = bidFor(p), d = dealOf(p, T), sel = (S._faSel || []).includes(p.id);
-  return `<div class="fa ${p.formerTeam === S.my ? 'mine' : ''} ${sel ? 'sel' : ''}"><div class="fah"><b>${esc(p.name)}</b><span class="ov">${ovr(p)}</span></div>
+  return `<div class="fa ${p.formerTeam === S.my ? 'mine' : ''} ${sel ? 'sel' : ''}"><div class="fah"><b>${esc(p.name)}</b><span class="ov">${ovr(p)}</span></div>${p.guest ? `<span class="muted">다른 구단의 전설 · ${esc(p.guest.owner ? p.guest.owner + ' 감독 · ' : '')}${esc(p.guest.club)} 출신 · 등번호 ${p.guest.no}</span>` : ''}
   <span>${posName(p)} · ${p.age}세 · 잠재력 ${p.pot}${p.formerTeam >= 0 ? ` · 전 ${esc(S.teams[p.formerTeam].city)}` : ''}${p.id === S.captain ? ' · 주장' : ''}</span>
   <div class="at">${attrs(p)}</div>${p.ls ? `<span class="muted">지난 시즌 ${statLine(p.ls)}</span>` : ''}${p.trait ? `<span class="tr">${CFG.traits[p.trait].name}</span>` : ''}
   <div class="offers"><small>다른 구단 제시액</small>${offers.length ? offers.map(o => `<span>${dot(o.t)}${esc(S.teams[o.t].city)} <b>${d.y}년 ${o.total}억</b></span>`).join('') : '<span class="muted">아직 없음</span>'}</div>
@@ -6206,6 +6242,7 @@ document.addEventListener('click', e => {
   if (d.slotundo) { const r = slotUndo(+d.slotundo); if (r.ok && typeof slotSync === 'function') slotSync(); flash = r.ok ? '직전 기록으로 되돌렸습니다.' : r.msg; render(); return; }
   if (d.slotdel) { if (confirmId === 's' + d.slotdel) { slotDelete(+d.slotdel); if (typeof slotRemote === 'function') slotRemote(+d.slotdel); confirmId = null; } else confirmId = 's' + d.slotdel; render(); return; }
   if (d.legpick) { const id = +d.legpick; if (legSel.has(id)) legSel.delete(id); else if (legSel.size < LEG_RUN_MAX) legSel.add(id); else flash = `전설은 최대 ${LEG_RUN_MAX}명까지 지정할 수 있습니다.`; render(); return; }
+  if (d.legpub) { const P = profLoad(); P.legendPub = d.legpub === 'on'; profSave(); if (typeof legSync === 'function') legSync(); flash = P.legendPub ? '전설 공개를 켰습니다.' : '전설 공개를 껐습니다.'; render(); return; }
   if (d.legok) { const r = legendDesignate([...legSel]); flash = r.ok ? `${r.list.map(x => x.name).join(', ')} 선수를 영구 결번 전설로 지정했습니다.` : r.why; legSel.clear(); render(); return; }
   if (d.hall) { hallOpen = hallOpen === d.hall ? null : d.hall; render(); return; }
   if (d.halldel) { if (confirmId === 'h' + d.halldel) { hallWrite(hallLoad().filter(x => x.id !== d.halldel)); confirmId = null; if (hallOpen === d.halldel) hallOpen = null; } else confirmId = 'h' + d.halldel; render(); return; }
