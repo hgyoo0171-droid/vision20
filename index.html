@@ -2020,7 +2020,7 @@ function slotClean(e) {
   if (!e || typeof e !== 'object') return null;
   const c = rvCheckPack(e.pack); if (!c.ok || !c.data.seasons[RV_YEARS]) return null;
   const n = (x, a, b) => Number.isFinite(x) ? Math.max(a, Math.min(b, x)) : 0;
-  return { pack: c.data, score: n(e.score, 0, 100), grade: typeof e.grade === 'string' ? e.grade.slice(0, 3) : '-', titles: n(e.titles | 0, 0, 8), at: n(e.at, 0, 9e15), bal: c.data.bal };
+  return { pack: c.data, score: n(e.score, 0, 100), grade: typeof e.grade === 'string' ? e.grade.slice(0, 3) : '-', titles: n(e.titles | 0, 0, 8), at: n(e.at, 0, 9e15), mod: n(e.mod, 0, 9e15), bal: c.data.bal };
 }
 // 슬롯 10칸 (칸 번호 = 구단 번호 0~9). 비어 있거나 검사에 실패한 칸은 null
 function slotList() { const raw = slotsRaw(); return Array.from({ length: SLOT_N }, (_, i) => slotClean(raw[i])); }
@@ -2049,7 +2049,7 @@ function slotWrite(replace) {
   const cmp = slotCompare(); if (!cmp) return { ok: false, msg: '8시즌을 끝까지 마친 구단만 슬롯에 저장할 수 있습니다.' }; if (!cmp.ok) return { ok: false, msg: cmp.msg };
   if (cmp.saved) return { ok: false, msg: '이 게임의 기록은 이미 슬롯에 저장했습니다.' };
   if (cmp.old && !replace) return { ok: false, msg: '기존 기록을 그대로 두었습니다.' };
-  const raw = slotsRaw(), e = Object.assign({}, cmp.cur); if (cmp.old) e.prev = cmp.old;
+  const raw = slotsRaw(), e = Object.assign({}, cmp.cur, { mod: Date.now() }); if (cmp.old) e.prev = cmp.old;
   raw[cmp.i] = e; if (!profSave()) { if (cmp.old) raw[cmp.i] = Object.assign({}, cmp.old, { prev: slotPrev(cmp.i) || undefined }); return { ok: false, msg: '브라우저 저장 공간에 저장하지 못했습니다.' }; }
   (S.slotSaved = S.slotSaved || []).push(cmp.i); if (typeof save === 'function') save();
   return { ok: true, i: cmp.i, replaced: !!cmp.old };
@@ -2057,7 +2057,7 @@ function slotWrite(replace) {
 // 덮어쓰기 직후 한 번만: 직전 기록으로 되돌린다(되돌리면 방금 기록이 직전 기록 자리로 옮겨 가 다시 되돌릴 수 있음)
 function slotUndo(i) {
   const raw = slotsRaw(), e = slotClean(raw[i]), pv = slotPrev(i); if (!e || !pv) return { ok: false, msg: '되돌릴 이전 기록이 없습니다.' };
-  raw[i] = Object.assign({}, pv, { prev: e }); if (!profSave()) return { ok: false, msg: '브라우저 저장 공간에 저장하지 못했습니다.' }; return { ok: true };
+  raw[i] = Object.assign({}, pv, { prev: e, mod: Date.now() }); if (!profSave()) return { ok: false, msg: '브라우저 저장 공간에 저장하지 못했습니다.' }; return { ok: true };
 }
 function slotDelete(i) { const raw = slotsRaw(); if (!raw[i]) return false; delete raw[i]; return profSave(); }
 
@@ -4977,7 +4977,26 @@ async function onSync() {
     if (recs.length) { save(); if (tab === 'rival') onLoadRec(); }
   } finally { ON.sync = false; onShow(); }
 }
-function onTick() { if (!onAvail() || !S || Date.now() < ON.wait) return; onSync(); onRefresh(); } // 저장할 때마다 불림. 할 일이 없으면 바로 끝남
+// ---- 구단 슬롯 동기화: 공유를 켠 프로필만. 서버 쪽 사본은 본인만 볼 수 있음 ----
+// 규칙: 바뀐 시각(mod)이 더 새로운 쪽이 이김. 이 프로필에서 처음 맞출 때만 서버에만 있는 슬롯을 받아 옴(뒤에 지운 슬롯이 되살아나지 않게)
+const SL = { busy: false, msg: '', at: 0 };
+const slotBody = e => ({ pack: e.pack, score: e.score, grade: e.grade, titles: e.titles, at: e.at, mod: e.mod || 0, prev: (slotPrev(e.pack.club.park) || null) && slotPrev(e.pack.club.park).pack });
+async function slotSync() {
+  const id = onAvail() && onId(); if (!id || !id.share || SL.busy || Date.now() < ON.wait) return; SL.busy = true;
+  try {
+    const r = await onApi('GET', '/v1/slots', null, id); if (!r.ok) { if (onLater(r)) onFail(); SL.msg = r.msg; return; }
+    const srv = {}; for (const x of Array.isArray(r.data.slots) ? r.data.slots : []) if (x && rvInt(x.i, 0, 9)) srv[x.i] = x;
+    const raw = slotsRaw(), P = profLoad(), first = !P.slotPulled, local = slotList(); let changed = false;
+    for (let i = 0; i < SLOT_N; i++) {
+      const l = local[i], v = srv[i], vmod = v && Number.isFinite(v.mod) ? v.mod : 0;
+      if (l && (!v || (l.mod || 0) > vmod)) { const pr = slotPrev(i), body = { pack: l.pack, score: l.score, grade: l.grade, titles: l.titles, at: l.at, mod: l.mod || 0, prev: pr ? pr.pack : null }; const w = await onApi('PUT', `/v1/slots/${i}`, body, id); if (!w.ok) { if (onLater(w)) { onFail(); return; } SL.msg = w.msg; } }
+      else if (v && (!l && first || l && vmod > (l.mod || 0))) { const c = slotClean({ pack: v.pack, score: v.score, grade: v.grade, titles: v.titles, at: v.at, mod: v.mod, prev: v.prev ? { pack: v.prev } : null }); if (c) { const pv = v.prev ? slotClean({ pack: v.prev, score: v.score, grade: v.grade, titles: v.titles, at: v.at }) : null; raw[i] = Object.assign({}, c, pv ? { prev: pv } : {}); changed = true; } }
+    }
+    if (first) { P.slotPulled = 1; changed = true; } if (changed) profSave(); onOk(); SL.msg = ''; SL.at = Date.now();
+  } finally { SL.busy = false; }
+}
+async function slotRemote(i) { const id = onAvail() && onId(); if (id && id.share) { const r = await onApi('DELETE', `/v1/slots/${i}`, null, id); if (!r.ok && onLater(r)) onFail(); } }
+function onTick() { if (!onAvail() || !S || Date.now() < ON.wait) return; onSync(); onRefresh(); slotSync(); } // 저장할 때마다 불림. 할 일이 없으면 바로 끝남
 
 // ---- 공유 관리 ----
 const onOpen = () => { if (!onAvail()) return; onFind(); onMine(); onLoadRec(); };
@@ -5951,9 +5970,9 @@ document.addEventListener('click', e => {
   if (d.claim) { const r = achClaim(d.claim); flash = r.msg; save(); render(); return; }
   if (d.claimall) { const r = achClaimAll(); flash = r.n ? `보상 ${r.n}개를 받았습니다.` : '받을 보상이 없습니다.'; save(); render(); return; }
   if (d.equip) { const [c, id] = d.equip.split('|'), r = profEquip(c, id); flash = r.msg; render(); return; }
-  if (d.slotsave) { const r = slotWrite(d.slotsave === 'over'); flash = r.ok ? (r.replaced ? '슬롯에 덮어썼습니다. 직전 기록은 구단 기록 보관함에서 한 번 되돌릴 수 있습니다.' : '구단 슬롯에 저장했습니다.') : r.msg; render(); return; }
-  if (d.slotundo) { const r = slotUndo(+d.slotundo); flash = r.ok ? '직전 기록으로 되돌렸습니다.' : r.msg; render(); return; }
-  if (d.slotdel) { if (confirmId === 's' + d.slotdel) { slotDelete(+d.slotdel); confirmId = null; } else confirmId = 's' + d.slotdel; render(); return; }
+  if (d.slotsave) { const r = slotWrite(d.slotsave === 'over'); if (r.ok && typeof slotSync === 'function') slotSync(); flash = r.ok ? (r.replaced ? '슬롯에 덮어썼습니다. 직전 기록은 구단 기록 보관함에서 한 번 되돌릴 수 있습니다.' : '구단 슬롯에 저장했습니다.') : r.msg; render(); return; }
+  if (d.slotundo) { const r = slotUndo(+d.slotundo); if (r.ok && typeof slotSync === 'function') slotSync(); flash = r.ok ? '직전 기록으로 되돌렸습니다.' : r.msg; render(); return; }
+  if (d.slotdel) { if (confirmId === 's' + d.slotdel) { slotDelete(+d.slotdel); if (typeof slotRemote === 'function') slotRemote(+d.slotdel); confirmId = null; } else confirmId = 's' + d.slotdel; render(); return; }
   if (d.legpick) { const id = +d.legpick; if (legSel.has(id)) legSel.delete(id); else if (legSel.size < LEG_RUN_MAX) legSel.add(id); else flash = `전설은 최대 ${LEG_RUN_MAX}명까지 지정할 수 있습니다.`; render(); return; }
   if (d.legok) { const r = legendDesignate([...legSel]); flash = r.ok ? `${r.list.map(x => x.name).join(', ')} 선수를 영구 결번 전설로 지정했습니다.` : r.why; legSel.clear(); render(); return; }
   if (d.hall) { hallOpen = hallOpen === d.hall ? null : d.hall; render(); return; }
