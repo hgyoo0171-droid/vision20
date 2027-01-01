@@ -1191,7 +1191,21 @@ function init3() {
   S.goalsDone = {}; S.h2h = { w: 0, l: 0 }; S.allstars = 0; S.medals = 0;
   const others = S.teams.map((_, i) => i).filter(i => i !== S.my);
   S.rival = others.sort((a, b) => teamOvr(b) - teamOvr(a))[0];
-  makeCoachPool();
+  makeCoachPool(); legendJoin();
+}
+// 프로필에 영구 보관된 전설이 새 회차에 코치로 부임한다(최근 지정한 2명). 첫 전설은 타자/투수 코치, 둘째는 수석 코치.
+// 등급은 전설 본인 전성기 기준이며 최대 4(+전설 보너스 1)로 제한하고, 연봉은 보통 코치의 절반이다.
+function legendJoin() {
+  if (S.legendJoined) return; let L = []; try { L = legendList(); } catch (e) { }
+  if (!L.length) return; S.legendJoined = 1; // 전설이 없으면 저장 데이터에 아무것도 남기지 않음
+  const used = {};
+  for (const x of L.slice(0, 2)) {
+    let role = x.pos === 'B' ? 'bat' : 'pit'; if (used[role]) role = 'head'; if (used[role]) continue; used[role] = 1;
+    const g = clamp(Math.round(((x.peak || 70) - 60) / 6), 1, 4);
+    S.coaches[role] = { id: S.nid++, name: x.name, role, grade: g, sal: +((g * g * 0.6 + 1) / 2).toFixed(1), legend: true, fr: x.key, no: x.no };
+    (S.legendCoaches = S.legendCoaches || []).push({ name: x.name, role, no: x.no, club: x.club });
+    news('전설 부임', `${x.club}의 영구 결번 ${x.no}번 ${x.name}${jp(x.name, '이')} ${COACH_ROLES[role]}로 돌아왔습니다 (${g}등급, 레전드 보너스 +1).`);
+  }
 }
 function coachName() { return genName(); }
 function makeCoachPool() {
