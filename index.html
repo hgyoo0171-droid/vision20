@@ -2061,6 +2061,50 @@ function slotUndo(i) {
 }
 function slotDelete(i) { const raw = slotsRaw(); if (!raw[i]) return false; delete raw[i]; return profSave(); }
 
+// 아레나: 두 구단 묶음(rvCheckPack을 통과한 8년 차 로스터)을 리그와 상관없이 맞붙이는 경기 엔진.
+// 게임 상태(S)를 잠깐 두 팀만 든 임시 상태로 바꿔 라인업·투수 순번 계산을 그대로 쓰고, 끝나면 반드시 원래 S로 되돌린다.
+// 같은 구단 묶음과 같은 씨앗이면 결과는 언제나 같다(경기 난수는 씨앗에서만 나온다). 리그 경기·기록·저장에는 아무 영향이 없다.
+const ARENA_WIN = 2, ARENA_BEST = 3; // 3전 2선승
+
+function arenaBuild(pack) { // 묶음 → { team, pl }. 선수 번호는 1부터 새로 매긴다
+  const season = pack.seasons[RV_YEARS]; if (!season) return null;
+  const pl = {}, ps = []; let n = 0;
+  for (const q of season.p) { const v = rvReadPlayer(q); delete v.key; const p = Object.assign({ id: ++n }, v); pl[p.id] = p; ps.push(p.id); }
+  return { pl, ps };
+}
+// 한 시리즈(3전 2선승). a가 1·3차전 홈. 반환: { a: 이긴 경기 수, b, games: [[a점수, b점수], …], w: 'a'|'b' }
+function arenaSeries(packA, packB, seed) {
+  const A = arenaBuild(packA), B = arenaBuild(packB); if (!A || !B) return null;
+  const keep = S; let out = null;
+  try {
+    const pl = {}; const off = 1000; // 두 팀의 선수 번호가 겹치지 않게
+    for (const id in A.pl) pl[id] = A.pl[id];
+    const bIds = B.ps.map(id => { const p = Object.assign({}, B.pl[id], { id: id + off }); pl[p.id] = p; return p.id; });
+    S = { teams: [{ ps: A.ps }, { ps: bIds }], pl, year: RV_YEARS, my: -1, rot: {}, coaches: null, env: null, v3: 0 };
+    for (const id of A.ps) { pl[id].team = 0; pl[id].inj = 0; } for (const id of bIds) { pl[id].team = 1; pl[id].inj = 0; }
+    const hpk = teamPack(0, 1), apk = teamPack(1, 1); const rot = [0, 0], games = []; let wa = 0, wb = 0;
+    for (let g = 0; g < ARENA_BEST && wa < ARENA_WIN && wb < ARENA_WIN; g++) {
+      const aHome = g % 2 === 0, h = Object.assign({}, aHome ? hpk : apk), a = Object.assign({}, aHome ? apk : hpk), hi = aHome ? 0 : 1, ai = 1 - hi;
+      h.pit = rotPit(h, rot[hi]); a.pit = rotPit(a, rot[ai]); rot[0]++; rot[1]++;
+      const rec = simGameFast({ pl, hp: h, ap: a, seed: (seed * 131 + g * 7919 + 17) >>> 0, post: false, noTie: true, env: null, lv: 1, park: null });
+      const ra = aHome ? rec.hs : rec.as, rb = aHome ? rec.as : rec.hs; games.push([ra, rb]); if (ra > rb) wa++; else wb++;
+    }
+    out = { a: wa, b: wb, games, w: wa > wb ? 'a' : 'b' };
+  } finally { S = keep; }
+  return out;
+}
+// 연맹 대전: 같은 구단 번호끼리 10개 시리즈. A·B는 각각 구단 번호 0~9 칸에 든 묶음(없는 칸은 null). 두 쪽이 모두 있는 칸만 치른다
+function arenaLeague(A, B, seed) {
+  const series = []; let sa = 0, sb = 0, ga = 0, gb = 0, ra = 0, rb = 0;
+  for (let i = 0; i < SLOT_N; i++) {
+    if (!A[i] || !B[i]) { series.push(null); continue; }
+    const s = arenaSeries(A[i], B[i], (seed * 31 + i * 1009) >>> 0); series.push(s);
+    if (s.w === 'a') sa++; else sb++; ga += s.a; gb += s.b; for (const g of s.games) { ra += g[0]; rb += g[1]; }
+  }
+  const n = series.filter(Boolean).length;
+  return { series, n, a: sa, b: sb, ga, gb, runsA: ra, runsB: rb, w: !n ? null : sa !== sb ? (sa > sb ? 'a' : 'b') : ra !== rb ? (ra > rb ? 'a' : 'b') : 'draw' };
+}
+
 // ===== 라이벌 구단 데이터 형식: 만들기 · 검사 · 되돌리기 =====
 // 게임과 서버가 이 파일을 똑같이 씁니다. 그래서 게임 상태(S)·난수·화면·다른 파일의 값을 읽지 않는 순수 함수만 둡니다.
 // 받은 데이터는 절대 그대로 쓰지 않습니다. rvCheckPack이 허용된 값만 골라 새로 만든 객체(data)만 사용하세요.
@@ -4670,6 +4714,25 @@ function hallCard(e) {
   ${open ? `<div class="scroll"><table class="st"><thead><tr><th class="n">시즌</th><th class="n">성적</th><th class="n">순위</th><th>가을야구</th><th class="n">구단 가치</th><th>우승팀</th></tr></thead><tbody>${e.hist.map(h => `<tr><td class="n">${h.y}</td><td class="n">${h.w}-${h.l}</td><td class="n">${h.rank}</td><td>${esc(h.reach)}</td><td class="n">${won(h.value)}</td><td>${esc(h.champ)}</td></tr>`).join('')}</tbody></table></div>
   ${e.aw.length ? `<div class="scroll"><table class="st"><thead><tr><th class="n">시즌</th><th>MVP</th><th>신인왕</th><th class="n">우리 팀 수상</th></tr></thead><tbody>${e.aw.map(h => `<tr><td class="n">${h.y}</td><td>${esc(h.mvp)}</td><td>${esc(h.roy)}</td><td class="n">${h.mine}개</td></tr>`).join('')}</tbody></table></div>` : ''}` : ''}</section>`;
 }
+// ---- 10 vs 10 연맹 대전 ----
+let lgRes = null, lgSeedN = 0;
+const leagueMenuText = () => { const n = slotCount(); return n ? `내 연맹 ${n}/${SLOT_N} · AI 연맹과 연습 대전` : '구단 슬롯을 채우면 대전할 수 있습니다'; };
+const aiLeague = () => Array.from({ length: SLOT_N }, (_, i) => { const p = RIVAL_SEEDS.map(t => JSON.parse(t)).find(x => x.club.park === i); return p || null; });
+function lgPlay() {
+  const mine = slotList().map(e => e ? e.pack : null); if (!mine.some(Boolean)) { lgRes = null; return; }
+  const seed = ((Date.now() % 1e9) + ++lgSeedN * 7919) >>> 0; lgRes = { seed, r: arenaLeague(mine, aiLeague(), seed), mine };
+}
+function leagueScreen() {
+  const back = S ? 'menu' : 'title', L = slotList(), n = slotCount(), ai = aiLeague();
+  const row = (i) => { const e = L[i], o = ai[i], s = lgRes && lgRes.r.series[i]; return `<tr><td class="n">${i + 1}</td><td>${e ? esc(e.pack.club.city + ' ' + e.pack.club.nick) : `<span class="muted">${esc(RV_CITY[i])} 비어 있음</span>`}</td><td class="n">${e ? e.pack.seasons[RV_YEARS].ovr : '-'}</td><td>${o ? esc(o.club.city + ' ' + o.club.nick) : '-'}</td><td class="n">${o ? o.seasons[RV_YEARS].ovr : '-'}</td><td class="n">${s ? `<b>${s.a}:${s.b}</b> ${s.w === 'a' ? '승' : '패'}` : e ? '' : '불참'}</td></tr>`; };
+  const r = lgRes && lgRes.r, head = r ? `<p class="big">${r.w === 'a' ? '내 연맹 승리!' : r.w === 'b' ? 'AI 연맹 승리' : '무승부'} · 시리즈 ${r.a}승 ${r.b}패${r.n < SLOT_N ? ` (${r.n}개 구단만 참가)` : ''}</p><p class="muted">경기 ${r.ga}승 ${r.gb}패 · 총 득점 ${r.runsA} 대 ${r.runsB}${r.a === r.b ? ' (시리즈가 같아 득실로 가림)' : ''}</p>` : '';
+  return `<section class="start scene" ${sceneStyle('title')}><button class="back" data-tab="${back}">◀ ${S ? '메인 메뉴' : '타이틀'}</button>
+  <div class="card"><h2>10 vs 10 연맹 대전</h2><p class="muted">내 10개 구단(슬롯)과 상대 연맹이 같은 번호 구단끼리 3전 2선승 시리즈를 치르고, 이긴 시리즈가 많은 연맹이 이깁니다. 지금은 AI 연맹을 상대로 한 연습 대전이고, 다른 유저와의 대전은 다음 업데이트에서 엽니다.</p>
+  <p>내 연맹 ${n}/${SLOT_N}${n < SLOT_N ? ' · 빈 칸은 불참 처리됩니다. 구단 슬롯은 8년을 마친 엔딩에서 채웁니다.' : ''}</p>
+  <div class="row"><button class="go" data-lgplay="1" ${n ? '' : 'disabled'}>${lgRes ? '다시 대전' : 'AI 연맹과 연습 대전'}</button></div>${head}
+  <div class="scroll"><table class="st"><thead><tr><th class="n">번호</th><th>내 구단</th><th class="n">전력</th><th>AI 구단</th><th class="n">전력</th><th class="n">결과</th></tr></thead><tbody>${Array.from({ length: SLOT_N }, (_, i) => row(i)).join('')}</tbody></table></div>
+  ${r ? `<p class="muted">대전마다 다른 난수 씨앗(#${lgRes.seed})이 주어지고, 같은 씨앗으로 다시 치르면 같은 결과가 나옵니다.</p>` : ''}</div></section>`;
+}
 function slotGrid() {
   const L = slotList(), n = L.filter(Boolean).length;
   return `<section class="card legbox"><h2>구단 슬롯 ${n}/${SLOT_N}</h2><p class="muted">구단마다 8년 육성을 마친 최종 기록 1개를 보관합니다. 10칸이 모두 차면 10개 구단 연맹이 됩니다.</p>
@@ -4748,6 +4811,7 @@ function titleScreen() {
       ${has ? (confirmId === 'new' ? `<button class="mbtn red" data-act="reset2"><b>저장을 지우고 새로 시작</b></button>` : `<button class="mbtn" data-act="asknew">${icon('star')}<b>새 게임</b></button>`)
         : `<button class="mbtn" data-tab="team">${icon('star')}<b>새 게임</b></button>`}
       <button class="mbtn" data-tab="ach">${icon('star')}<b>명예의 전당</b><small>${profAP()} AP · 업적 · 꾸미기</small></button>
+      <button class="mbtn" data-tab="league">${icon('league')}<b>10 vs 10 연맹 대전</b><small>${leagueMenuText()}</small></button>
       <button class="mbtn" data-tab="hall">${icon('hist')}<b>구단 기록 보관함</b><small>${hallLoad().length ? hallLoad().length + '개 저장됨' : '8시즌을 마치면 저장됩니다'}</small></button>
     </div>
     <p class="press">${has ? '' : 'PRESS START'}</p>
@@ -5675,11 +5739,12 @@ let RENDER_LAST = '';
 function render() {
   achfxPoll();
   if (!accCur()) { S = null; tab = 'login'; }
-  if (!S && !['title', 'team', 'hall', 'ach', 'login'].includes(tab)) tab = 'title';
+  if (!S && !['title', 'team', 'hall', 'ach', 'login', 'league'].includes(tab)) tab = 'title';
   if (S && tab === 'team') tab = 'menu';
   let html;
   if (tab === 'title') html = titleScreen();
   else if (tab === 'hall') html = hallScreen();
+  else if (tab === 'league') html = leagueScreen();
   else if (tab === 'login') html = loginScreen();
   else if (tab === 'ach') html = achScreen();
   else if (!S) html = startScreen();
@@ -5970,6 +6035,7 @@ document.addEventListener('click', e => {
   if (d.claim) { const r = achClaim(d.claim); flash = r.msg; save(); render(); return; }
   if (d.claimall) { const r = achClaimAll(); flash = r.n ? `보상 ${r.n}개를 받았습니다.` : '받을 보상이 없습니다.'; save(); render(); return; }
   if (d.equip) { const [c, id] = d.equip.split('|'), r = profEquip(c, id); flash = r.msg; render(); return; }
+  if (d.lgplay) { lgPlay(); render(); return; }
   if (d.slotsave) { const r = slotWrite(d.slotsave === 'over'); if (r.ok && typeof slotSync === 'function') slotSync(); flash = r.ok ? (r.replaced ? '슬롯에 덮어썼습니다. 직전 기록은 구단 기록 보관함에서 한 번 되돌릴 수 있습니다.' : '구단 슬롯에 저장했습니다.') : r.msg; render(); return; }
   if (d.slotundo) { const r = slotUndo(+d.slotundo); if (r.ok && typeof slotSync === 'function') slotSync(); flash = r.ok ? '직전 기록으로 되돌렸습니다.' : r.msg; render(); return; }
   if (d.slotdel) { if (confirmId === 's' + d.slotdel) { slotDelete(+d.slotdel); if (typeof slotRemote === 'function') slotRemote(+d.slotdel); confirmId = null; } else confirmId = 's' + d.slotdel; render(); return; }
