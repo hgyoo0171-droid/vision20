@@ -628,6 +628,16 @@ const COSMETICS = [
   { id: 'hr_4', cat: 'hr', name: '대불꽃놀이', ap: 4500, kind: 'grand' },
 ];
 
+// 10 vs 10 연맹 주간 시즌 보상. 업적 포인트(AP)가 아니라 서버가 정한 시즌 순위로만 얻으며, 칭호와 테두리뿐이라 경기 결과에는 영향이 없습니다.
+// 서버(worker.src.js의 TIERS)가 주는 보상 ID와 여기 ID가 같아야 합니다.
+const LG_COS = [
+  { id: 'title_lg0', cat: 'title', name: '연맹 참가자', text: '연맹 참가자', lg: 'join' },
+  { id: 'title_lg10', cat: 'title', name: '연맹 상위 10', text: '연맹 상위 10', lg: 'upper' },
+  { id: 'title_lg3', cat: 'title', name: '연맹 3강', text: '연맹 3강', lg: 'strong' },
+  { id: 'title_lg1', cat: 'title', name: '연맹 챔피언', text: '연맹 챔피언', lg: 'champ' },
+  { id: 'border_lg1', cat: 'border', name: '연맹 챔피언', line: '#3a0f5c', edge: '#7fe3ff', lg: 'champ' },
+];
+
 // 기본 제공 라이벌 구단 10개 (실제 유저가 아니라 자동 플레이 봇이 키운 구단). tools/make-rival-seeds.js가 만든 파일이므로 직접 고치지 마세요.
 // 한 줄이 구단 하나의 JSON 문자열이며, 고를 때만 해석합니다. 형식은 logic/rivaldata.js 참고
 const RIVAL_SEEDS = [
@@ -1862,6 +1872,8 @@ function profLoad() {
   if (!o.done || typeof o.done !== 'object' || Array.isArray(o.done)) o.done = {};
   if (!o.equip || typeof o.equip !== 'object' || Array.isArray(o.equip)) o.equip = {};
   if (!Array.isArray(o.legends)) o.legends = [];
+  if (!Array.isArray(o.lgOwn)) o.lgOwn = []; // 연맹 시즌 보상으로 얻은 보상 ID
+  if (!o.lgClaimed || typeof o.lgClaimed !== 'object' || Array.isArray(o.lgClaimed)) o.lgClaimed = {}; // { 시즌번호: 등급 }
   if (!o.slots || typeof o.slots !== 'object' || Array.isArray(o.slots)) o.slots = {};
   o.v = 1; PRF = o; PRF_AP = null; PRF_EQ = {}; return o;
 }
@@ -1869,7 +1881,8 @@ function profSave() { return PRF ? PRF_IO.set(JSON.stringify(PRF)) : false; }
 function profBindAccounts() { PRF_IO = PRF_IO_ACC; PRF = null; PRF_AP = null; PRF_EQ = {}; } // 테스트용: 닉네임 프로필 저장소로 되돌림
 function profReset(io) { PRF = null; PRF_AP = null; PRF_EQ = {}; if (io) PRF_IO = io; } // 테스트용
 
-const cosItem = id => COSMETICS.find(x => x.id === id);
+const cosItem = id => COSMETICS.find(x => x.id === id) || LG_COS.find(x => x.id === id);
+const cosOwned = it => it.lg ? profLoad().lgOwn.includes(it.id) : it.ap <= profAP();
 const cosDefault = cat => COSMETICS.find(x => x.cat === cat && x.ap === 0) || COSMETICS.find(x => x.cat === cat);
 
 function profAP() { // 달성한 업적들의 AP 합계 (없는 업적 ID는 무시)
@@ -1895,17 +1908,17 @@ function profSync(quiet = true) { // 현재 게임에서 달성한 업적을 프
 function cosEquipped(cat) { // 장착한 보상 (잠겨 있거나 없으면 기본값)
   if (PRF_EQ[cat]) return PRF_EQ[cat];
   const P = profLoad(), it = cosItem(P.equip[cat]); let r = cosDefault(cat);
-  if (it && it.cat === cat && it.ap <= profAP()) r = it;
+  if (it && it.cat === cat && cosOwned(it)) r = it;
   return (PRF_EQ[cat] = r);
 }
 function profEquip(cat, id) {
   const it = cosItem(id); if (!it || it.cat !== cat) return { ok: false, msg: '없는 보상입니다.' };
-  if (it.ap > profAP()) return { ok: false, msg: `${it.ap} AP부터 사용할 수 있습니다. (지금 ${profAP()} AP)` };
+  if (!cosOwned(it)) return { ok: false, msg: it.lg ? '연맹 주간 시즌 보상으로 얻을 수 있습니다.' : `${it.ap} AP부터 사용할 수 있습니다. (지금 ${profAP()} AP)` };
   profLoad().equip[cat] = id; PRF_EQ = {}; profSave(); return { ok: true, msg: `${it.name} 장착` };
 }
 function profItems() { // 화면용: 종류별 보상 목록과 해금·장착 상태
   const ap = profAP();
-  return COS_CATS.map(c => ({ ...c, items: COSMETICS.filter(x => x.cat === c.id).sort((a, b) => a.ap - b.ap).map(x => ({ ...x, unlocked: x.ap <= ap, equipped: cosEquipped(c.id).id === x.id })) }));
+  return COS_CATS.map(c => ({ ...c, items: [...COSMETICS.filter(x => x.cat === c.id).sort((a, b) => a.ap - b.ap), ...LG_COS.filter(x => x.cat === c.id)].map(x => ({ ...x, unlocked: cosOwned(x), equipped: cosEquipped(c.id).id === x.id })) }));
 }
 function profNext() { // 다음에 열리는 보상 하나
   const ap = profAP(); let best = null; for (const x of COSMETICS) if (x.ap > ap && (!best || x.ap < best.ap)) best = x; return best;
@@ -1948,6 +1961,13 @@ function profLifeSet(id, car) {
 function profLife() {
   const P = profLoad(), t = {}; LIFE_F.forEach(f => { t[f] = (P.base && P.base[f] | 0) || 0; });
   if (P.sv) for (const id in P.sv) LIFE_F.forEach(f => { t[f] += P.sv[id][f] | 0; }); return t;
+}
+
+// 연맹 시즌 보상 받기: 서버가 알려 준 보상 ID를 프로필에 기록합니다. 같은 시즌은 한 번만 기록되고, 모르는 ID는 무시합니다.
+function profLgClaim(season, tier, rewards) {
+  const P = profLoad(); if (P.lgClaimed[season]) return [];
+  const got = []; for (const id of rewards || []) { const it = LG_COS.find(x => x.id === id); if (it && !P.lgOwn.includes(id)) { P.lgOwn.push(id); got.push(it); } }
+  P.lgClaimed[season] = String(tier || ''); profSave(); return got;
 }
 
 // 영구 결번 · 프랜차이즈 스타: 8년차가 끝나면 내 구단에서 뛴 선수 1~2명을 '전설'로 지정한다.
@@ -4797,6 +4817,18 @@ function lgoViewBox() {
   } else h += `<p class="muted">구단을 고르면 선수 명단과 능력치를 볼 수 있습니다.</p><div class="scroll"><table class="st"><thead><tr><th class="n">번호</th><th>구단</th><th class="n">전력</th><th class="n">점수</th><th></th></tr></thead><tbody>${v.slots.map(s => `<tr><td class="n">${s.i + 1}</td><td>${cl(s.club)}</td><td class="n">${s.ovr}</td><td class="n">${s.grade} ${s.score}</td><td><button class="sm" data-lgoros="${esc(v.lid)}|${s.i}" ${LGO.busy ? 'disabled' : ''}>명단</button></td></tr>`).join('')}</tbody></table></div>`;
   return h + '</div>';
 }
+const LGS_TIER = { champ: '챔피언(1위)', strong: '3강', upper: '상위 10', join: '참가' };
+function lgsBox() { // 주간 시즌: 한국 시간 월요일 0시에 새로 시작, 승 3점·무 1점. 끝난 시즌은 3경기 이상 치렀으면 보상을 받을 수 있음
+  const z = LGO.ss; if (!z) return '';
+  const end = new Date(z.ends), m = z.me, P = profLoad();
+  let h = `<h3>제${z.no}시즌 (이번 주)</h3><p class="muted">${end.getMonth() + 1}월 ${end.getDate()}일 0시에 끝납니다. 승 3점, 무 1점, 패 0점이며 ${z.min}경기 이상 치러야 순위 보상을 받습니다.</p>`;
+  h += m ? `<p>내 순위 <b>${m.rank}위</b> · ${m.pts}점 · ${m.w}승 ${m.l}패 ${m.d}무 (${m.played}경기)</p>` : '<p class="muted">아직 이번 시즌 대전이 없습니다.</p>';
+  if (z.top.length) h += `<div class="scroll"><table class="st"><thead><tr><th class="n">순위</th><th>감독</th><th class="n">점수</th><th class="n">전적</th></tr></thead><tbody>${z.top.slice(0, 10).map(r => `<tr><td class="n">${r.rank}</td><td>${esc(r.nick)}</td><td class="n">${r.pts}</td><td class="n">${r.w}-${r.l}-${r.d}</td></tr>`).join('')}</tbody></table></div>`;
+  const cl = (z.claimable || []).filter(c => !P.lgClaimed[c.season]);
+  if (cl.length) h += `<div class="oncard"><b>받을 수 있는 시즌 보상</b>${cl.map(c => `<p>제${c.no}시즌 ${c.rank}위 (${LGS_TIER[c.tier] || c.tier}) <button class="go sm" data-lgsclaim="${c.season}" ${LGO.busy ? 'disabled' : ''}>보상 받기</button></p>`).join('')}</div>`;
+  const got = (z.claimed || []).filter(c => true).slice(0, 4); if (got.length) h += `<p class="muted">받은 보상: ${got.map(c => `제${c.no}시즌 ${c.rank}위`).join(', ')}</p>`;
+  return h;
+}
 function lgoBox() {
   if (!onAvail()) return `<div class="card legbox"><h3>온라인 대전</h3><p class="muted">이 화면(claude.ai 안)에서는 외부 서버에 접속할 수 없어 온라인 대전을 할 수 없습니다. 공개 게임 사이트에서 이용해 주세요.</p></div>`;
   const id = lgoId(); if (!id) return `<div class="card legbox"><h3>온라인 대전</h3><p class="muted">다른 유저와 붙으려면 '라이벌 구단'에서 공유를 켜야 합니다. 공유를 켠 프로필만 구단 슬롯이 서버에 올라가고, 슬롯이 올라가야 대전할 수 있습니다.</p>${S ? '<div class="row"><button class="go" data-tab="rival">라이벌 구단 열기</button></div>' : '<p class="muted">게임을 시작한 뒤 메뉴의 라이벌 구단에서 켤 수 있습니다.</p>'}</div>`;
@@ -4811,6 +4843,7 @@ function lgoBox() {
     h += `<div class="row"><button class="go" data-lgofind="1" ${busy ? 'disabled' : ''}>${LGO.list ? '상대 다시 찾기' : '상대 찾기'}</button><button class="sm ghost" data-lgopub="off">비공개로 바꾸기</button></div>`;
     if (LGO.list) h += LGO.list.length ? `<div class="scroll"><table class="st"><thead><tr><th>감독</th><th class="n">레이팅</th><th class="n">슬롯</th><th class="n">평균 전력</th><th class="n">전적</th><th></th></tr></thead><tbody>${LGO.list.map(o => `<tr><td>${esc(o.nick)}</td><td class="n">${o.rating}</td><td class="n">${o.n}/${SLOT_N}</td><td class="n">${o.ovr}</td><td class="n">${o.w}-${o.l}-${o.d}</td><td><button class="sm ghost" data-lgoview="${esc(o.lid)}" ${busy ? 'disabled' : ''}>명단</button> <button class="sm" data-lgochal="${esc(o.lid)}" ${busy ? 'disabled' : ''}>도전</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">지금 도전할 수 있는 상대가 없습니다. 다른 유저가 연맹을 공개하면 나타납니다.</p>';
   }
+  h += lgsBox();
   if (LGO.view) h += lgoViewBox();
   if (LGO.cur) h += `<p class="big">${esc(LGO.cur)}</p>`;
   const m = LGO.m; if (m) {
@@ -4889,7 +4922,7 @@ function cosView() {
   return `<section class="card"><p class="muted">업적을 달성하면 AP가 쌓이고, 쌓은 AP에 따라 보상이 열립니다. 꾸미기는 모습만 바꾸며 선수 능력치와 경기 결과에는 영향이 없습니다. 같은 업적의 AP는 새 게임에서 다시 달성해도 한 번만 쌓입니다.</p></section>` +
     profItems().map(c => `<section class="card"><h2>${c.name}</h2><div class="costab">${c.items.map(x => {
       const sw = [x.j, x.c, x.barrel, x.tape, x.bg, x.tint, x.flash, ...(x.burst || []).slice(0, 3), x.line, x.edge].filter(Boolean).slice(0, 5);
-      return `<button class="cos ${x.equipped ? 'on' : ''} ${x.unlocked ? '' : 'lock'}" ${x.unlocked ? `data-equip="${c.id}|${x.id}"` : 'disabled'}><b>${esc(x.name)}</b>${sw.length ? `<span class="sw">${sw.map(h => `<i style="background:${h}"></i>`).join('')}</span>` : ''}<span>${x.equipped ? '장착 중' : x.unlocked ? (x.ap ? '장착하기' : '기본') : `${x.ap} AP 필요`}</span></button>`;
+      return `<button class="cos ${x.equipped ? 'on' : ''} ${x.unlocked ? '' : 'lock'}" ${x.unlocked ? `data-equip="${c.id}|${x.id}"` : 'disabled'}><b>${esc(x.name)}</b>${sw.length ? `<span class="sw">${sw.map(h => `<i style="background:${h}"></i>`).join('')}</span>` : ''}<span>${x.equipped ? '장착 중' : x.unlocked ? (x.ap || x.lg ? '장착하기' : '기본') : x.lg ? '연맹 시즌 보상' : `${x.ap} AP 필요`}</span></button>`;
     }).join('')}</div></section>`).join('');
 }
 function achScreen() {
@@ -5160,13 +5193,18 @@ async function slotSync() {
 }
 async function slotRemote(i) { const id = onAvail() && onId(); if (id && id.share) { const r = await onApi('DELETE', `/v1/slots/${i}`, null, id); if (!r.ok && onLater(r)) onFail(); } }
 // ---- 10 vs 10 온라인 연맹 대전 (서버가 경기를 직접 돌림). 공유를 켠 프로필만 ----
-const LGO = { me: null, list: null, busy: '', msg: '', m: null, cur: '', view: null, ros: null };
+const LGO = { ss: null, me: null, list: null, busy: '', msg: '', m: null, cur: '', view: null, ros: null };
 const lgoId = () => { const id = onAvail() && onId(); return id && id.share ? id : null; };
 const lgoShow = () => { if (tab === 'league') render(); };
 async function lgoCall(method, path, body) { const id = lgoId(); if (!id) { LGO.msg = '라이벌 공유를 켠 프로필만 온라인 대전을 할 수 있습니다.'; return null; } const r = await onApi(method, path, body, id); if (!r.ok) { LGO.msg = r.code === 'net' ? '서버에 연결하지 못했습니다.' : r.msg; return null; } LGO.msg = ''; return r.data; }
 async function lgoLoad(force) {
   if (!lgoId() || LGO.busy || (LGO.me && !force)) return; LGO.busy = 'load'; lgoShow();
-  try { await slotSync(); LGO.me = await lgoCall('GET', '/v1/league/me'); if (LGO.me && LGO.me.public) LGO.list = null; } finally { LGO.busy = ''; lgoShow(); }
+  try { await slotSync(); LGO.me = await lgoCall('GET', '/v1/league/me'); if (LGO.me && LGO.me.public) LGO.list = null; await lgsLoad(); } finally { LGO.busy = ''; lgoShow(); }
+}
+async function lgsLoad() { const r = await lgoCall('GET', '/v1/league/season'); if (r && Array.isArray(r.top)) LGO.ss = r; }
+async function lgsClaim(season) { // 끝난 시즌의 순위 보상 받기. 서버가 한 번만 주고, 같은 시즌을 다시 눌러도 같은 결과
+  if (!lgoId() || LGO.busy) return; LGO.busy = 'claim'; lgoShow();
+  try { const r = await lgoCall('POST', `/v1/league/seasons/${+season}/claim`); if (r) { const got = profLgClaim(r.season, r.tier, r.rewards); LGO.cur = `제${r.no}시즌 ${r.rank}위 보상: ${(r.rewards || []).map(id => (cosItem(id) || {}).name).filter(Boolean).join(', ')}${got.length ? ' (꾸미기에서 장착)' : ' (이미 받았습니다)'}`; await lgsLoad(); } } finally { LGO.busy = ''; lgoShow(); }
 }
 async function lgoPublic(on) { if (!lgoId() || LGO.busy) return; LGO.busy = 'pub'; lgoShow(); try { await slotSync(); const r = await lgoCall('PUT', '/v1/league/public', { public: !!on }); if (r) { LGO.me = r; LGO.list = null; } } finally { LGO.busy = ''; lgoShow(); } }
 async function lgoFind() { if (!lgoId() || LGO.busy) return; LGO.busy = 'find'; lgoShow(); try { const r = await lgoCall('GET', '/v1/league/opponents'); if (r) LGO.list = Array.isArray(r.list) ? r.list.slice(0, 8) : []; } finally { LGO.busy = ''; lgoShow(); } }
@@ -6162,6 +6200,7 @@ document.addEventListener('click', e => {
   if (d.lgoros) { const [l, i] = d.lgoros.split('|'); lgoRoster(l, +i); return; }
   if (d.lgorosx) { LGO.ros = null; render(); return; }
   if (d.lgochal) { lgoChallenge(d.lgochal); return; }
+  if (d.lgsclaim) { lgsClaim(d.lgsclaim); return; }
   if (d.lgono) { confirmId = null; render(); return; }
   if (d.slotsave) { const r = slotWrite(d.slotsave === 'over'); if (r.ok && typeof slotSync === 'function') slotSync(); flash = r.ok ? (r.replaced ? '슬롯에 덮어썼습니다. 직전 기록은 구단 기록 보관함에서 한 번 되돌릴 수 있습니다.' : '구단 슬롯에 저장했습니다.') : r.msg; render(); return; }
   if (d.slotundo) { const r = slotUndo(+d.slotundo); if (r.ok && typeof slotSync === 'function') slotSync(); flash = r.ok ? '직전 기록으로 되돌렸습니다.' : r.msg; render(); return; }
